@@ -1,6 +1,7 @@
 return {
     {
-        "folke/snacks.nvim",
+        "qozymandias/snacks.nvim",
+        branch = "tab-aware-pickers",
         priority = 1000,
         lazy = false,
         opts = {
@@ -29,9 +30,6 @@ return {
                                     ["<Esc>"] = { "focus_main", mode = { "n", "i" } },
                                 },
                             },
-                        },
-                        actions = {
-                            focus_main = function(picker) vim.api.nvim_set_current_win(picker.main) end,
                         },
                     },
                 },
@@ -65,91 +63,32 @@ return {
         init = function()
             vim.env.LG_CONFIG_FILE = vim.fn.stdpath("config") .. "/lazygit.yml"
 
-            -- Serialize explorer creation. Snacks opens the explorer window
-            -- asynchronously, so creating several tabs in one batch (telescope
-            -- multi-select + <C-t>, or `nvim -p`) races and stacks multiple
-            -- explorers on one tab. Draining a queue with a 50ms stagger opens
-            -- exactly one explorer per tab.
-            local explorer_queue = {}
-            local explorer_draining = false
-            local explorer_return_tab
-
-            local function tab_has_explorer(tab)
-                for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
-                    local buf = vim.api.nvim_win_get_buf(win)
-                    if vim.bo[buf].filetype:match("^snacks_picker_list") then
-                        return true
-                    end
-                end
-                return false
-            end
-
-            local function drain_explorer_queue()
-                if explorer_draining then return end
-                explorer_draining = true
-                local function step()
-                    local tab = table.remove(explorer_queue, 1)
-                    if not tab then
-                        explorer_draining = false
-                        if vim.api.nvim_tabpage_is_valid(explorer_return_tab) then
-                            vim.api.nvim_set_current_tabpage(explorer_return_tab)
-                        end
-                        return
-                    end
-                    if vim.api.nvim_tabpage_is_valid(tab) and not tab_has_explorer(tab) then
-                        vim.api.nvim_set_current_tabpage(tab)
+            -- One explorer per tab. The fork shows a picker on the tab it was opened from, so opening it inside
+            -- that tab's window is enough, even for tabs created in one batch (`nvim -p`, telescope <C-t>).
+            local function open_explorer(tab)
+                if not vim.api.nvim_tabpage_is_valid(tab) then return end
+                vim.api.nvim_win_call(vim.api.nvim_tabpage_get_win(tab), function()
+                    if not Snacks.picker.get({ source = "explorer" })[1] then
                         Snacks.explorer({ focus = false })
                     end
-                    vim.defer_fn(step, 50)
-                end
-                step()
-            end
-
-            -- return_tab is where the user ends up once the queue drains: the origin tab at startup, the newest
-            -- tab after TabNew.
-            local function enqueue_explorer(tab, return_tab)
-                explorer_return_tab = return_tab
-                if not vim.api.nvim_tabpage_is_valid(tab) or tab_has_explorer(tab) then return end
-                if vim.tbl_contains(explorer_queue, tab) then return end
-                explorer_queue[#explorer_queue + 1] = tab
-                drain_explorer_queue()
+                end)
             end
 
             vim.api.nvim_create_autocmd("VimEnter", {
                 callback = function()
                     if vim.fn.argc() == 0 then return end
                     vim.schedule(function()
-                        local origin = vim.api.nvim_get_current_tabpage()
-                        for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
-                            enqueue_explorer(tab, origin)
-                        end
+                        vim.iter(vim.api.nvim_list_tabpages()):each(open_explorer)
                     end)
                 end,
             })
 
             vim.api.nvim_create_autocmd("TabNew", {
                 callback = function()
-                    -- Capture the tab now: several TabNew events fired in one
-                    -- batch (telescope multi-select + <C-t>) all resolve after
-                    -- the loop, when the current tab is the last one.
+                    -- Capture the tab now: TabNew events fired in one batch all run their scheduled callback after
+                    -- the batch, when the current tab is the last one.
                     local tab = vim.api.nvim_get_current_tabpage()
-                    vim.schedule(function() enqueue_explorer(tab, tab) end)
-                end,
-            })
-
-            vim.api.nvim_create_autocmd("QuitPre", {
-                callback = function()
-                    local wins = vim.api.nvim_tabpage_list_wins(0)
-                    local function is_snacks(win)
-                        return vim.bo[vim.api.nvim_win_get_buf(win)].filetype:match("^snacks_") ~= nil
-                    end
-                    local regular = vim.tbl_filter(function(win)
-                        return not is_snacks(win) and vim.api.nvim_win_get_config(win).relative == ""
-                    end, wins)
-                    if #regular > 1 then return end
-                    for _, win in ipairs(wins) do
-                        if is_snacks(win) then pcall(vim.api.nvim_win_close, win, true) end
-                    end
+                    vim.schedule(function() open_explorer(tab) end)
                 end,
             })
         end,
