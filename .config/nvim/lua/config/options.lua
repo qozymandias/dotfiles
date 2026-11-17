@@ -62,7 +62,8 @@ opt.shada = { "'1000", "<10000", "s1000", "h" }
 
 local undodir = vim.fn.stdpath("state") .. "/undo"
 if vim.fn.isdirectory(undodir) == 0 then
-    vim.fn.mkdir(undodir, "p", 0700)
+    -- Lua has no octal literals: 0700 is decimal 700, which creates an unreadable dir (d-w-r-xr--).
+    vim.fn.mkdir(undodir, "p", tonumber("700", 8))
 end
 opt.undodir = undodir
 opt.undofile = true

@@ -7,7 +7,6 @@ return {
             { "<leader>bt", "<cmd>OverseerToggle<cr>", desc = "Toggle task list" },
         },
         opts = {
-            templates = { "builtin", "user.cargo_build", "user.cargo_test" },
             task_list = {
                 direction = "bottom",
                 min_height = 12,

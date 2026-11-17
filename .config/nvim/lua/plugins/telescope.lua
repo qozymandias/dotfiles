@@ -64,7 +64,7 @@ return {
                 mode = "v",
                 function()
                     local saved = vim.fn.getreg("v")
-                    vim.cmd('noau normal! "vy"')
+                    vim.cmd('noau normal! "vy')
                     local query = vim.fn.getreg("v")
                     vim.fn.setreg("v", saved)
                     if query == nil or query == "" then
@@ -86,7 +86,7 @@ return {
             local actions_state = require("telescope.actions.state")
             local actions = require("telescope.actions")
 
-            local _bad = { "package-lock.*", "node_modules", ".*%.txt", ".*%.csv", "*conan*" }
+            local _bad = { "package-lock.*", "node_modules", ".*%.txt", ".*%.csv", "conan" }
             local function bad_files(filepath)
                 for _, v in ipairs(_bad) do
                     if filepath:match(v) then
@@ -118,7 +118,7 @@ return {
                     local lnum = entry.lnum or 1
                     local lcol = entry.col or 1
                     if filename then
-                        vim.cmd(string.format("tabnew +%d %s", lnum, filename))
+                        vim.cmd(string.format("tabnew +%d %s", lnum, vim.fn.fnameescape(filename)))
                         vim.cmd(string.format("normal! %dG%d|", lnum, lcol))
                     end
                 end

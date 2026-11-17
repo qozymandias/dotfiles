@@ -83,6 +83,15 @@ return {
                 end,
             })
 
+            -- gzy's nvim reaches VimEnter before any file is open, then fires GzyEdit each time gzy opens one.
+            vim.api.nvim_create_autocmd("User", {
+                pattern = "GzyEdit",
+                callback = function()
+                    local tab = vim.api.nvim_get_current_tabpage()
+                    vim.schedule(function() open_explorer(tab) end)
+                end,
+            })
+
             vim.api.nvim_create_autocmd("TabNew", {
                 callback = function()
                     -- Capture the tab now: TabNew events fired in one batch all run their scheduled callback after

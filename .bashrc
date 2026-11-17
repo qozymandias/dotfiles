@@ -25,9 +25,9 @@ export LC_CTYPE=en_US.UTF-8
 # CUDA env variables, see installation here https://developer.nvidia.com/cuda-downloads
 export CUDA_HOME=/usr/local/cuda
 export PATH="$PATH:$CUDA_HOME/bin:$HOME/dev/nvim/nvim/bin:$HOME/.npm-global/bin:$HOME/dev/nvim/lua-language-server/bin:$HOME/dev/nvim/marksman"
-export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$CUDA_HOME/lib64:$HOME/dev/nvim/nvim/lib"
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$CUDA_HOME/lib64:$HOME/dev/nvim/nvim/lib"
 
-export VIM_FILES="$HOME.vim"
+export VIM_FILES="$HOME/.vim"
 export NVIM_PYTHON_LOG_FILE=$HOME/.cache/nvim/nvim-python.log
 
 # Npm env variables

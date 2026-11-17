@@ -10,7 +10,7 @@ return {
 
     {
         "windwp/nvim-ts-autotag",
-        ft = { "rust", "html", "xml", "tsx", "jsx", "vue", "svelte", "markdown" },
+        ft = { "rust", "html", "xml", "typescriptreact", "javascriptreact", "vue", "svelte", "markdown" },
         opts = {},
     },
 

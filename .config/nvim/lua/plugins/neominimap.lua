@@ -42,52 +42,17 @@ return {
                     window_border = "none",
                 },
                 winopt = function(opt, _)
-                    opt.signcolumn = "no"
-                    opt.foldcolumn = "0"
-                    opt.number = false
-                    opt.relativenumber = false
+                    -- New windows inherit the current window's statuscolumn (snacks'), which widens the minimap gutter.
                     opt.statuscolumn = ""
                     opt.winblend = 100
-                    opt.winhighlight = table.concat({
-                        "Normal:NeominimapBackground",
-                        "NormalFloat:NeominimapBackground",
-                        "FloatBorder:NeominimapBorder",
-                        "CursorLine:NeominimapCursorLine",
-                        "CursorLineNr:NeominimapCursorLineNr",
-                        "CursorLineSign:NeominimapCursorLineSign",
-                        "CursorLineFold:NeominimapCursorLineFold",
-                    }, ",")
                 end,
+                -- Replaces the default list, so it must repeat it (help, bigfile). Plugin UI buffers are already
+                -- excluded by the default exclude_buftypes; these are the ones with buftype "".
                 exclude_filetypes = {
                     "help",
-                    "snacks_picker_list",
-                    "snacks_picker_input",
-                    "snacks_dashboard",
-                    "snacks_notif",
-                    "noice",
-                    "lazy",
-                    "mason",
-                    "TelescopePrompt",
-                    "TelescopeResults",
-                    "fugitive",
+                    "bigfile",
                     "git",
                     "gitcommit",
-                    "neo-tree",
-                    "Outline",
-                    "toggleterm",
-                    "dap-repl",
-                    "dapui_scopes",
-                    "dapui_breakpoints",
-                    "dapui_stacks",
-                    "dapui_watches",
-                    "dapui_console",
-                },
-                exclude_buftypes = {
-                    "nofile",
-                    "nowrite",
-                    "quickfix",
-                    "terminal",
-                    "prompt",
                 },
             }
         end,

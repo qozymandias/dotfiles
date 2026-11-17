@@ -80,8 +80,6 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
   ~/.fzf/install
 
   npm install -g neovim typescript prettier doctoc
-
-  curl --proto '=https' --tlsv1.2 -LsSf https://setup.atuin.sh | sh
   ```
 
 - **4.** Copy the config files in your home directory:

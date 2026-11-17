@@ -40,45 +40,80 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
 
 ## Quick Setup
 
-- **1.** Install [nvim](https://github.com/neovim/neovim/releases/tag/v0.12.2) (`>=0.12.2` required for treesitter `main` branch):
+- **0.** Command Line Tools (git, clang, SDK) and an SSH key for GitHub (and Shipyard, see Work-related):
 
   ```bash
-  if [[ "$(uname)" == "Darwin" ]]; then
-    brew install wget
-    NVIM_TAR="nvim-macos-arm64"
-  else
-    sudo apt install wget
-    NVIM_TAR="nvim-linux-x86_64"
-  fi
+  xcode-select --install
+  # If clang/SDK are broken (e.g. Homebrew warns the CLT are outdated), reinstall:
+  #   sudo rm -rf /Library/Developer/CommandLineTools && sudo xcode-select --install
+  # Only if the full Xcode.app is installed:
+  sudo xcodebuild -license
 
-  mkdir -p $HOME/dev/nvim
-  cd $HOME/dev/nvim
-  wget https://github.com/neovim/neovim/releases/download/v0.12.4/$NVIM_TAR.tar.gz
-  tar xvf $NVIM_TAR.tar.gz
-  mv $NVIM_TAR nvim
+  ssh-keygen -t ed25519 -f ~/.ssh/id   # matches IdentityFile in "SSH config file" below; add id.pub to GitHub
   ```
 
-  Add `$HOME/dev/nvim/nvim/bin` to your `PATH`.
+- **1.** Install [Homebrew](https://brew.sh) (macOS; on Linux skip this, `apt` is used directly):
 
-- **2.** Install deps:
+  ```bash
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+  ```
+
+  Neither profile runs `brew shellenv`; the linked `.zshrc`/`.bashrc` (step 4) just put `/opt/homebrew/bin` on
+  `PATH`. The `eval` covers the current shell.
+
+- **2.** Install [Alacritty](https://alacritty.org/) with the font and multiplexer its config depends on.
+  [`alacritty.toml`](./alacritty.toml) uses `FiraCode Nerd Font` and launches `exec tmux new-session -A -s dev`, so
+  without tmux every new window closes immediately.
+
+  ```bash
+  brew install --cask alacritty font-fira-code-nerd-font
+  brew install tmux
+
+  mkdir -p $HOME/.config/alacritty
+  ln -sfn ~/dev/dotfiles/alacritty.toml $HOME/.config/alacritty/alacritty.toml
+  ```
+
+  **WSL:** install the [Nerd Font](https://www.nerdfonts.com/font-downloads) on Windows (extract, select all `.ttf`
+  or `.otf` files, right-click, install for all users) and copy `alacritty.toml` into the AppData directory that
+  `alacritty -v` reports in PowerShell, e.g.:
+
+  ```powershell
+  C:\Users\odown>alacritty -v
+
+  C:\Users\odown>Created log file at "C:\Users\odown\AppData\Local\Temp\Alacritty-27204.log"
+  [0.000008200s] [INFO ] [alacritty] Welcome to Alacritty
+  [0.000705600s] [INFO ] [alacritty] Version 0.15.1 (0c405d5)
+  [0.002281900s] [INFO ] [alacritty] Configuration files loaded from:
+                                       "C:\\Users\\odown\\AppData\\Roaming\\alacritty\\alacritty.toml"
+  ```
+
+  Then `sudo apt install tmux` inside WSL.
+
+- **3.** Install deps:
 
   ```bash
   mkdir -p $HOME/.cache/nvim/
-  touch $HOME/.npm-global
+  # Must be a directory: it is NPM_CONFIG_PREFIX, so every `npm install -g` fails if it is a file.
+  mkdir -p $HOME/.npm-global
 
   if [[ "$(uname)" == "Darwin" ]]; then
     brew update && brew upgrade
-    brew install python node npm ripgrep pkg-config openssl cmake llvm ninja shellcheck jq git-lfs \
-        shfmt fd bash-completion@2 binutils tree-sitter tree-sitter-cli
+    # git: Apple's /usr/bin/git is a shim that execs Xcode's git, doubling process start-up cost (slow
+    # under endpoint security scanning, e.g. Defender). Homebrew's git runs directly.
+    brew install git python node npm ripgrep pkg-config openssl cmake llvm ninja shellcheck jq git-lfs \
+        shfmt fd bash-completion@2 binutils tree-sitter tree-sitter-cli lazygit starship htop gh
   else
     sudo apt update && sudo apt upgrade -y
     sudo apt install python3 python3-pip python3-venv nodejs npm ripgrep pkg-config libssl-dev cmake \
-        libclang-dev ninja-build shellcheck jq black shfmt git-lfs bash-completion@2 -y
+        libclang-dev ninja-build shellcheck jq black shfmt git-lfs bash-completion@2 htop -y
     # tree-sitter CLI (required by nvim-treesitter main branch)
     npm install -g tree-sitter-cli
   fi
 
   python3 -m venv ~/.venvs/pynvim
+  # Activation is only needed here, to install into the venv. Nvim finds the venv through
+  # g:python3_host_prog in lua/config/options.lua; .zshrc activates it lazily on first python/pip call.
   source ~/.venvs/pynvim/bin/activate
   pip install pynvim
 
@@ -90,14 +125,15 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
   ~/.fzf/install
 
   npm install -g neovim typescript prettier doctoc
-
-  curl --proto '=https' --tlsv1.2 -LsSf https://setup.atuin.sh | sh
   ```
 
   > Homebrew note: the `tree-sitter` formula only ships the C library; the CLI used by
   > nvim-treesitter `main` is the separate `tree-sitter-cli` formula.
 
-- **3.** Symlink the config files into your home directory so edits in either place track the repo.
+  > [lazygit](https://github.com/jesseduffield/lazygit) is required by the Snacks `<leader>gg` keymap (config in
+  > `.config/nvim/lazygit.yml`). On Linux, install it per its README.
+
+- **4.** Symlink the config files into your home directory so edits in either place track the repo.
   Any existing real file at a target is moved aside to `<name>.bak.<timestamp>` first; existing
   symlinks are replaced.
 
@@ -122,7 +158,6 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
 
   link .config/nvim                       "$HOME/.config/nvim"
   link .config/starship.toml              "$HOME/.config/starship.toml"
-  link .config/fish/conf.d/atuin.env.fish "$HOME/.config/fish/conf.d/atuin.env.fish"
   link alacritty.toml                     "$HOME/.config/alacritty/alacritty.toml"
   link .ssh/config                        "$HOME/.ssh/config"
   link .claude/settings.json              "$HOME/.claude/settings.json"
@@ -132,21 +167,53 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
 
   Check the result with `ls -la ~ ~/.config | grep -- '->'`. Drop any line for a tool you do not use.
 
-  > Note: the shell environment is currently still bash. Migration to zsh is a work in progress.
+  > Note: zsh is the main shell; Alacritty and tmux both start `/bin/zsh`. The bash files are still linked as
+  > a fallback. The prompt is [Starship](https://starship.rs) (`starship.toml`, installed in step 3); without it
+  > `.zshrc` falls back to a plain zsh prompt. Starship colours are `purple`, not `magenta`: an unknown colour name
+  > silently drops the whole style, bold included.
 
   `.tmux.conf` uses [TPM](https://github.com/tmux-plugins/tpm) for the status bar
   ([catppuccin](https://github.com/catppuccin/tmux) theme + cpu/battery widgets). TPM must be
-  cloned before tmux starts; the rest install with `prefix + I` inside tmux:
+  cloned before tmux starts; the rest install with `prefix + I` inside tmux (prefix is `Ctrl-\`),
+  or from the shell:
 
   ```bash
   git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+  ~/.tmux/plugins/tpm/bin/install_plugins
+  tmux source-file ~/.tmux.conf
   ```
 
   > TPM reads `~/.tmux.conf` directly, so the file has to be linked or copied there (not run via `tmux -f`).
 
-- **4.** Start `nvim`. lazy.nvim bootstraps and installs all plugins on first launch. Mason auto-installs the LSP servers listed in `lua/plugins/lsp.lua`. Treesitter parsers compile on first use.
+  > If tmux shows the default green status bar, the plugins are not installed: only `tpm/` will
+  > exist under `~/.tmux/plugins/`. Run the install step above.
 
-- **5.** Verify everything is healthy:
+  tmux `mouse` is off so Alacritty owns selection: drag to select, `Cmd+C` to copy (selecting also copies, via
+  `save_to_clipboard`). Scroll tmux history with `prefix + [`. A selection can span panes.
+
+- **5.** Install [nvim](https://github.com/neovim/neovim/releases/tag/v0.12.2) (`>=0.12.2` required for treesitter `main` branch):
+
+  ```bash
+  if [[ "$(uname)" == "Darwin" ]]; then
+    brew install wget
+    NVIM_TAR="nvim-macos-arm64"
+  else
+    sudo apt install wget
+    NVIM_TAR="nvim-linux-x86_64"
+  fi
+
+  mkdir -p $HOME/dev/nvim
+  cd $HOME/dev/nvim
+  wget https://github.com/neovim/neovim/releases/download/v0.12.4/$NVIM_TAR.tar.gz
+  tar xvf $NVIM_TAR.tar.gz
+  mv $NVIM_TAR nvim
+  ```
+
+  Add `$HOME/dev/nvim/nvim/bin` to your `PATH`.
+
+- **6.** Start `nvim`. lazy.nvim bootstraps and installs all plugins on first launch. Mason auto-installs the LSP servers listed in `lua/plugins/lsp.lua`. Treesitter parsers compile on first use.
+
+- **7.** Verify everything is healthy:
 
   ```
   :Lazy
@@ -154,37 +221,128 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
   :checkhealth
   ```
 
-## Extras
+  Or headless, listing only problems:
 
-### Alacritty Setup
+  ```bash
+  nvim --headless "+checkhealth" "+w! /tmp/nvim-health.txt" "+qa!"
+  grep -nE "ERROR|WARNING" /tmp/nvim-health.txt
+  ```
 
-#### WSL
+  Headless runs never fire `UIEnter`, so the Snacks `dashboard`, `vim.ui.input` and `vim.ui.select` errors are
+  expected there. Lazy-loaded plugins such as Mason are also skipped; check them with
+  `nvim --headless "+Lazy! load mason.nvim" "+checkhealth mason" "+w! /tmp/mason-health.txt" "+qa!"`.
 
-For WSL [alacritty](https://alacritty.org/) with tmux is recommended. Copy [`alacritty.toml`](./alacritty.toml) in AppData directory.
-This can be determined by running `alacritty -v` in powershell.
+  Safe to ignore on macOS: lazy.nvim `luarocks` (no plugin needs rocks), Snacks `image` tools (disabled),
+  `which-key` (not used), Mason's missing Go/Java/PHP/Julia toolchains, and the neominimap `vim.validate`
+  deprecation (upstream).
 
-E.g.
+- **8.** Set the Copilot CLI theme to follow the Alacritty palette. The default `github` theme uses its own fixed
+  colours:
 
-```powershell
-C:\Users\odown>alacritty -v
+  ```
+  /theme default
+  ```
 
-C:\Users\odown>Created log file at "C:\Users\odown\AppData\Local\Temp\Alacritty-27204.log"
-[0.000008200s] [INFO ] [alacritty] Welcome to Alacritty
-[0.000705600s] [INFO ] [alacritty] Version 0.15.1 (0c405d5)
-[0.002281900s] [INFO ] [alacritty] Configuration files loaded from:
-                                     "C:\\Users\\odown\\AppData\\Roaming\\alacritty\\alacritty.toml"
-```
+## Work-related
 
-#### Macos
+Tools for the work (managed) Mac and repos.
+
+### moon
+
+Task runner used by the work monorepos. Repos pin a version in `.prototools`; Homebrew installs the latest,
+so use [proto](https://moonrepo.dev/proto) if an exact match matters.
 
 ```bash
-# Install via homebrew
-brew install --cask alacritty
-
-# Config is symlinked in Quick Setup step 3, or on its own:
-mkdir -p $HOME/.config/alacritty
-ln -sfn ~/dev/dotfiles/alacritty.toml $HOME/.config/alacritty/alacritty.toml
+if [[ "$(uname)" == "Darwin" ]]; then
+  brew install moon
+else
+  curl -fsSL https://moonrepo.dev/install/moon.sh | bash
+fi
 ```
+
+### AWS CLI and Granted (`assume`)
+
+```bash
+brew install awscli
+brew tap common-fate/granted
+brew install common-fate/granted/granted
+```
+
+Run `assume` once and accept the shell alias it offers (`alias assume=". assume"`), then `exec zsh`. Set up
+profiles with `aws configure sso` (Granted reads `~/.aws/config`), then `assume <profile>` and check with
+`aws sts get-caller-identity`. See the [Granted docs](https://docs.commonfate.io/granted/getting-started).
+When the SSO session expires: `aws sso login --profile <profile>`.
+
+### Repos and private crates
+
+```bash
+gh auth login
+mkdir -p ~/dev/idp && cd ~/dev/idp
+git clone git@github.com:idvhq/idverse-platform.git platform
+git clone git@github.com:idvhq/agent-skills.git
+```
+
+The platform repo pulls crates from the `ocr-labs` registry on Shipyard over SSH. Add the SSH public key to
+Shipyard (check with `ssh -T git@ssh.shipyard.rs`), then add to `~/.cargo/config.toml` (not in dotfiles):
+
+```toml
+[registries.ocr-labs]
+index = "ssh://git@ssh.shipyard.rs/ocr-labs/crate-index.git"
+
+[net]
+git-fetch-with-cli = true   # use the system ssh-agent for the registry index
+
+[registry]
+global-credential-providers = ["cargo:token"]   # read the token from credentials.toml
+```
+
+The registry token lives in `~/.cargo/credentials.toml` (`cargo login --registry ocr-labs`); never commit it.
+
+### ClickHouse CLI
+
+Install via `clickhousectl` ([docs](https://clickhouse.com/docs/get-started/setup/self-managed/clickhousectl)),
+not `brew install --cask clickhouse`: on the managed Mac the cask binary (not Apple-notarised) hung at launch
+indefinitely.
+
+```bash
+curl https://clickhouse.com/cli | sh
+clickhousectl local use latest   # symlinks `clickhouse` into ~/.local/bin
+clickhouse client --host <host>.clickhouse.cloud --login
+# or authenticate clickhousectl's cloud commands:
+clickhousectl cloud auth login
+```
+
+### Apps
+
+```bash
+brew install --cask firefox slack amethyst
+```
+
+### Paperboy
+
+[Paperboy](https://github.com/jhobern/paperboy) is an HTTP client, used instead of Postman. The tenant API
+collection and variable files are in [idvhq/idvhq-hurl](https://github.com/idvhq/idvhq-hurl/tree/main).
+
+```bash
+cargo install paperboy --locked --features gui
+```
+
+Pass secrets in via environment variables, not the var files:
+
+```bash
+OAUTH_CLIENT_ID=<YOUR-ID> OAUTH_CLIENT_SECRET=<YOUR-SECRET> paperboy
+```
+
+### Managed Mac performance
+
+Microsoft Defender (MDM-managed, tamper-protected) scans every process start, adding ~50-100ms each - this is
+what makes git, the shell prompt and builds feel slow. Settings can't be changed locally, even as admin; ask IT
+for real-time scan exclusions on `/opt/homebrew/`, `~/dev/`, `~/.cargo/` and `~/.rustup/`.
+
+Mitigations already in place: Homebrew `git` (Apple's `/usr/bin/git` launches twice per call) and
+`command_timeout = 2000` in `starship.toml` so slow `git status` doesn't drop the prompt's git info.
+
+## Extras
 
 ### Locales fix
 
@@ -212,6 +370,12 @@ source $HOME/.cargo/env
 cargo --version
 
 rustup component add rust-analyzer clippy
+
+# Test runner (`cargo nextest run`)
+cargo install cargo-nextest --locked
+
+# UI runner
+cargo install trunk --locked
 
 # Set to project specific
 rustup override set $(cat rust-toolchain)
@@ -277,19 +441,6 @@ nvm install 22
 nvm use 22
 
 node -v
-```
-
-### Install Nerd Fonts
-
-#### WSL
-
-Install via download [here](https://www.nerdfonts.com/font-downloads).
-Extract and select all .ttf or .otf files, right-click and click install for all users.
-
-#### Macos
-
-```bash
-brew install --cask font-fira-code-nerd-font
 ```
 
 ### Bash backup with cron

@@ -114,7 +114,7 @@ path=(
     "$CUDA_HOME/bin"
     $path
 )
-export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}:$CUDA_HOME/lib64:$HOME/dev/nvim/nvim/lib"
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$CUDA_HOME/lib64:$HOME/dev/nvim/nvim/lib"
 
 export VIM_FILES="$HOME/.vim"
 export NVIM_PYTHON_LOG_FILE="$HOME/.cache/nvim/nvim-python.log"

@@ -4,6 +4,8 @@
 #   --> 
 
 add_newline = false
+# Default 500ms is too short for `git status` in large repos (~10k files took ~530ms).
+command_timeout = 2000
 
 # Top line layout. Built-in $hostname/$time/$character avoid the cost of
 # `custom` modules forking /bin/sh each render (~5-10ms saved per module).
@@ -23,9 +25,9 @@ $time
 $character"""
 
 [character]
-success_symbol = "[-->](bold green)"
-error_symbol   = "[-->](bold red)"
-vimcmd_symbol  = "[<--](bold green)"
+success_symbol = "[-->](green)"
+error_symbol   = "[-->](red)"
+vimcmd_symbol  = "[<--](green)"
 
 [username]
 show_always = true
@@ -42,7 +44,7 @@ format = "[$hostname]($style)"
 style = "bold red"
 
 [directory]
-style = "bold blue"
+style = "italic blue"
 # Show the entire path, no truncation. Setting truncation_length = 0 disables
 # the head-of-path collapse; truncate_to_repo = false stops it from rewriting
 # the prefix to the git repo root.
@@ -56,13 +58,13 @@ read_only = " RO"
 
 [git_branch]
 symbol = " "
-style = "bold magenta"
+style = "underline purple"
 format = "[$symbol$branch]($style) "
 
 # git_status walks the work tree; in huge repos this is the slowest module.
 # ignore_submodules skips recursing into submodule trees.
 [git_status]
-style = "bold magenta"
+style = "purple"
 ignore_submodules = true
 format = "([\\[$all_status$ahead_behind\\]]($style) )"
 conflicted = "="
@@ -77,12 +79,12 @@ renamed    = ">"
 deleted    = "x"
 
 [git_state]
-style = "bold yellow"
+style = "yellow"
 format = '\([$state( $progress_current/$progress_total)]($style)\) '
 
 [cmd_duration]
 min_time = 2000
-style = "bold yellow"
+style = "yellow"
 format = "took [$duration]($style) "
 
 # Built-in time module: no fork, formatted by starship internally.
@@ -96,12 +98,12 @@ style = "bold yellow"
 # nothing elsewhere because detection short-circuits.
 [rust]
 symbol = " "
-style = "bold red"
+style = "red"
 format = "via [$symbol($version )]($style)"
 
 [nodejs]
 symbol = " "
-style = "bold green"
+style = "green"
 format = "via [$symbol($version )]($style)"
 
 # Modules disabled by default to keep the prompt fast and uncluttered.
