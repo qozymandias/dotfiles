@@ -38,7 +38,9 @@ yellow = "#b58900"
 blue = "#268bd2"
 magenta = "#d33682"
 cyan = "#2aa198"
-white = "#eee8d5"
+# Note: Solarized's white (#eee8d5) is near-invisible on the light background; tools assuming a dark terminal
+# print "white" text (e.g. granted's [i] lines), so use base01 instead.
+white = "#586e75"
 
 [colors.bright]
 black = "#002b36"

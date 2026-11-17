@@ -30,11 +30,27 @@
   still needed, the answer is yes or no with evidence, not a plan to fix it.
 - Text I will paste elsewhere (PR descriptions, ticket comments) goes in a
   fenced code block as raw ASCII, so the terminal does not render it.
+- Asked for an engine result (or any logged payload), give it exactly as
+  logged, verbatim, first - not summarised, tabulated or reformatted. If it is
+  logged as JSON, give that JSON. If it is not (e.g. a Rust `Debug` string),
+  give the raw string and say it is not JSON; a hand conversion is offered
+  only as a labelled extra, never in place of the raw value.
 - Use ask_user when the choice is genuinely mine. Do not ask to confirm what
   the code already answers.
+- Recommend on correctness alone. Cost, effort or "cheapest now" is never an
+  argument for or against an approach; if the correct design is expensive, say
+  so and still recommend it.
 - Before implementing a Jira ticket, check its sprint and fix version. If it is
   in neither the current sprint nor a fix version, stop and tell me before
   writing code - it is not ready to be picked up.
+- In tutorial mode, help notes and chunk briefs include language-neutral
+  pseudocode for the logic, alongside the prose and references. Pseudocode,
+  not paste-able code in the target language.
+- In tutorial mode, order chunks top-down: call sites (pages, handlers) first,
+  then the state and types they need, ending at the lowest layer. Agree the
+  names of not-yet-written APIs in the plan so call sites can use them.
+- In tutorial mode, I write UI code (`view!` segments) myself; the user
+  writes the rest.
 
 ## Skills
 
@@ -103,6 +119,9 @@ deliberate tradeoff, an ordering that matters, a bug being avoided. Everything
 else is noise - restating the next line, narrating structure, describing the
 change instead of the code, explaining the language.
 
+No placement comments on state in UI components - "held here rather than in X
+so it survives Y". Where a signal is created is not worth a comment.
+
 Delete a comment that has drifted from the code rather than leaving both. Doc
 comments on public APIs are always high value: document what a caller needs to
 know, still without narrating the body.
@@ -164,12 +183,43 @@ shipped a feature that could never connect.
   Passing it proves nothing about the service.
 - A silent fallback hides this class of bug. When adding one, say how anyone
   would find out the primary path never works.
+- Read the vendor's integration guide for the feature end to end, not just the
+  API reference. Guides carry the constraints - allowlists, required
+  parameters, deprecations - that the reference omits.
+- Name what must be configured outside our code (vendor dashboard allowlists,
+  registered origins, per-tenant setup) for the feature to work for every
+  tenant, not just the one environment it was tested in. A test environment
+  that is already configured hides the requirement.
+- Dropping a value a vendor hands back - a token, a parameter, a header -
+  needs a cited reason. If we receive it and discard it, assume the vendor
+  expects it back until their docs say otherwise.
+
+### Lints over prose
+
+A rule that can be checked mechanically belongs in a lint - an ast-grep rule
+with its own rule test, clippy `disallowed-methods`, a const assertion - not
+only in an instructions file. Keep the prose line too, so the rule is known up
+front, and have the lint message point back to it. When the same "never" comes
+up twice in review, propose the lint rather than repeating the comment.
+
+Run the repository's house-rules check before calling Rust work done where one
+exists (`moon run rust:house-rules` in idverse-platform; not yet in CI).
 
 ## Commenting on PRs
 
 When posting review comments to a PR or MR, post only critical findings, one
 terse line or two each. No comments on lockfiles (`Cargo.lock`) and no nits.
 Everything else stays in the review I give you.
+
+Post each finding as an inline comment on the exact line in the PR's diff, at
+its head commit, never as a general PR comment. Check the line falls inside a
+diff hunk first; if it does not, comment on the nearest changed line that
+causes the problem.
+
+End every comment posted on my behalf with a blank line and
+`_Found by Copilot on behalf of Oscar Downing._` - on each inline comment and
+on any review body. This is the one place AI attribution belongs; commit
+messages still get none.
 
 ## Diagnosing a Reported Issue
 
@@ -214,6 +264,76 @@ fail. When a change needs no test, say so in one line rather than inventing
 one. Do not add a test framework, fixture layer, or helper abstraction unless
 asked.
 
+A test written for a fix must be seen failing: revert the fix, watch the test
+go red, restore it, and say in the reply that this was done. A test that passes
+either way pins nothing. Mutation testing (`cargo mutants --in-diff <file>`,
+fed a saved `git diff`) is a supplement that finds untested branches nearby,
+never a substitute for seeing the new test fail against the old code.
+
+### Laws
+
+A rule that must hold for every input - authorisation, tenant isolation, a
+multi-step flow - gets a law, not another example test, where the repository
+already has a property-testing library (proptest, in the Rust repositories).
+Without one, ask before adding it.
+
+- Write the rule first, in plain English with an ID, where the repository keeps
+  them (`specs/**/*_laws.md` in idverse-platform). The test names the ID, and
+  extends an existing law suite before starting a new one.
+- Generate the inputs: role mixes, targets, and sequences of steps with
+  injected storage failures, checking the law after every step.
+- Steer the generator. A random ID only reaches the 404; draw IDs from the
+  actor's own scope, another scope and unknown, weighted towards the paths
+  that matter.
+- Choose properties deliberately. One that breaks on every unrelated change is
+  brittle, not thorough.
+- Keep every shrunk failure in the change: the regression file proptest wrote
+  where persistence is on, or an explicit test case where the suite disables
+  it. From a CI failure, take the printed seed or minimal input from the log.
+
+Test the decision, not just the guard in front of it. When adding a write-path
+guard, also seed the forbidden state straight into storage and check it
+confers nothing: old data and a missed guard both reach the decision layer.
+
+For an authenticated caller, an ID outside the scope it may access answers
+exactly like a missing one - same status, same body. A 403 there discloses
+that the resource exists. This does not change unauthenticated 401s or
+cross-scope access the caller is granted.
+
+A new route goes into the route law inventory in the same change. A changed
+response type or status runs the OpenAPI fuzz tests where the repository has
+them, since customers code against the published spec.
+
+### Mocks
+
+- Between our own services, call the real handler through its library with
+  only the infrastructure layer (AWS, in idverse-platform) mocked, not a canned
+  closure. A Rust service another one calls is a library with a thin `main.rs`.
+- A mock that behaves differently from the real service is a bug in the mock.
+  Where it has a reference model, make the model's property test fail first,
+  then fix the mock.
+- Never write a fixture that relies on mock behaviour the real service lacks,
+  or that skips a record production always writes.
+- Do not assume two writes get distinct millisecond timestamps. A fast mock
+  breaks that assumption, and so does production under load.
+
+### Integration tests
+
+Integration tests are for what a unit test cannot show: that the deployed
+stack works end to end. Before adding an integration case, check the cheaper
+layer first, and write it there when it fits:
+
+- An edge case, refusal or validation that a mocked handler can reach goes in a
+  unit test (or a law test, for authorisation), not a deployed suite.
+- A route a UI suite already drives needs no second suite calling it directly.
+  An uncovered `[backend]` cell under a covered `[ui]` cell is not a gap.
+- Keep one refusal per deployed surface, to check the error mapping, and leave
+  the rest to unit tests.
+
+A coverage map that counts each surface separately rewards testing one
+behaviour three times. Treat its percentage as a pointer to gaps, never as the
+goal.
+
 ## Command Safety
 
 - Stay within the current working directory and `~/.cargo/`. Ask before
@@ -226,6 +346,17 @@ asked.
   and lapses when it ships; never carry it into the next task.
 - No `Co-authored-by: Copilot` trailer, or any other AI attribution, in commit
   messages.
+- My PRs stay in draft. Open every PR as a draft (`gh pr create --draft`) and
+  never mark one ready for review (`gh pr ready`) without my explicit say-so for
+  that PR.
+- Uncommitted edits in the working tree are mine and must be preserved. Run
+  `git status` before any command that discards changes (`git restore`,
+  `git checkout -- <path>`, `git reset --hard`, `git stash drop`, `git clean`)
+  and never let it touch a file I edited. To undo my own bad edit, revert just
+  that hunk with the edit tool, not the whole file.
+- ClickHouse access goes through `clickhousectl cloud auth login` (it opens a
+  browser to approve). Never try `clickhouse client` with guessed credentials,
+  and never report ClickHouse as inaccessible before running it.
 
 ## Git History
 
@@ -245,6 +376,10 @@ someone else's branch. Save the starting point first:
   through conflicts and guessing at someone else's resolutions.
 - Force-push only a branch I own. Someone else's PR branch needs their
   agreement first, whatever the request said.
+- Before committing to or pushing a branch this session did not create, check
+  whether another session drives it: sibling checkouts on that branch
+  (`git -C <dir> branch --show-current`) and recent sessions in the session
+  store. If one does, stop and say so; hand over a brief instead of pushing.
 - `--force-with-lease`, never a bare `--force`.
 - Do not cherry-pick a commit that was amended after it was picked elsewhere.
   Re-apply the edit on each branch.
@@ -287,6 +422,13 @@ Apply only in Rust repositories.
 - Avoid `Arc<Mutex<T>>` by default; reach for it only when shared mutation is
   real.
 - Macros only when a function won't do.
+- Member functions over free functions. Put a function on the type it operates
+  on or returns (method or associated function) rather than leaving it loose in
+  the module.
+- Member functions over free functions. A function whose first parameter is a
+  type it operates on belongs in that type's `impl` (or a trait on it), called
+  as `value.method()` or `Type::assoc()`. Free functions only when no type owns
+  the operation.
 
 ### Async
 
@@ -296,19 +438,40 @@ Apply only in Rust repositories.
 
 ### Iterators vs loops
 
-Use iterator chains for side-effect-free transformation of a collection into
-another. Use a `for` loop when there are side effects (mutation, logging, I/O)
-or non-trivial control flow (`break`, `continue`, early return). Prefer a loop
-whenever the chain would be harder to read. Avoid `.collect()` that allocates
-for no reason, and use `.for_each()` only for trivial side effects.
+Prefer iterator chains (`map`, `filter_map`, `collect`) over `for` loops,
+including loops that only perform side effects and loops whose steps await.
+For async steps use a sequential `futures::stream::iter(..)` with `.then(..)`,
+`try_collect`, or `try_for_each`; never `try_join_all` where order or
+concurrency matters. Keep a `for` loop only for non-trivial control flow
+(`break`, `continue`, early return). Avoid `.collect()` that allocates for no
+reason.
+
+### Member functions
+
+Always prefer a member function over a free function. Logic that operates on a
+type belongs in an `impl` block on that type (or an extension trait for a
+foreign type), not in a free `fn` that takes the type as its first parameter.
 
 ### Bindings
 
-Inline single-use values rather than binding a name to them. A `let` earns its
-place by being used more than once, by naming something the expression does
+Inline single-use values rather than binding a name to them, as long as the
+result does not grow significantly in lines (a few extra is fine). A `let` earns
+its place by being used more than once, by naming something the expression does
 not, or by keeping a line readable - not by habit. Do not destructure structs
 into local bindings (`let Foo { a, b } = ...`); bind the whole value and use
 `value.field`. Tuples and enum matches are unaffected.
+
+Keep the `let output = state.get_item(...)...?;` binding before
+`deserialize_getitem(output.item())`; inlining the request into the call reads
+badly.
+
+Likewise keep a `let` for a multi-line iterator chain or call that would
+otherwise be nested inside a struct literal, `Ok(...)`, or another call's
+arguments. Inline only when the result stays flat.
+
+The same goes for closures: bind a closure passed as an argument
+(`let query = |options| async move { ... };` then `f(&query)`) rather than
+writing it inline in the call.
 
 ### Type annotations
 
@@ -397,7 +560,7 @@ context that has to relearn the task, so it has to buy something specific:
 - **Cheapness.** Bulk mechanical work - mechanical renames across many files,
   copy edits, repetitive scaffolding - goes to `claude-sonnet-5`.
 - **Independence.** For an adversarial review of work already done, spawn a
-  different model family (`gpt-6-sol` from a Claude session, or
+  different model family (`gpt-6-astra` from a Claude session, or
   `claude-opus-5.5` from a GPT one). The value is the fresh context and the
   different failure modes, not raw capability. See Cross-Model Review.
 - **Parallelism.** Genuinely independent threads of work that each need their
@@ -421,6 +584,9 @@ model family checks the work, and its findings are folded in before replying.
 Your own checks run first. Skip only when no file changed, when running as a
 subagent, or when I say to - and say so in one line. Never end a turn implying
 a review ran when it did not.
+
+From a Claude session the reviewer is `gpt-6-astra`, overriding the skill's
+table.
 
 ## Comment Tags
 

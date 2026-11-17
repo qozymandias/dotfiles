@@ -67,6 +67,7 @@ return {
                             checkOnSave = true,
                             check = {
                                 command = "clippy",
+                                workspace = false,
                                 extraArgs = { "--no-deps", "--", "-Dwarnings" },
                             },
                             procMacro = {
@@ -77,9 +78,10 @@ return {
                                 experimental = { enable = false },
                                 disabled = { "unresolved-proc-macro" },
                             },
-                            cachePriming = { enable = false },
+                            cachePriming = { enable = true },
+                            lru = { capacity = 1024 },
                             files = {
-                                excludeDirs = { "target", "node_modules", ".direnv" },
+                                exclude = { "target", "node_modules", ".direnv" },
                             },
                         },
                     },
@@ -126,8 +128,10 @@ return {
                                             local enc = client and client.offset_encoding or "utf-16"
                                             vim.lsp.util.apply_workspace_edit(action.edit, enc)
                                         end
-                                        if action.command then
-                                            vim.lsp.buf.execute_command(action.command)
+                                        if action.command and client then
+                                            -- A bare Command has a string `command`; a CodeAction nests a Command table.
+                                            local cmd = type(action.command) == "table" and action.command or action
+                                            client:exec_cmd(cmd, { bufnr = ctx.bufnr })
                                         end
                                         vim.notify("Removed unused imports", vim.log.levels.INFO)
                                         return

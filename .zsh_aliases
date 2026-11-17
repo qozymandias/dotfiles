@@ -11,7 +11,7 @@ alias -- ........='cd ../../../../../../..'
 alias -- .........='cd ../../../../../../../..'
 alias -- ..........='cd ../../../../../../../../..'
 alias -- ~='cd ~'
-alias -- -- -='cd -'
+alias -- -='cd -'
 
 # ls colour flag differs between GNU (--color) and BSD/macOS (-G).
 if ls --color=auto >/dev/null 2>&1; then

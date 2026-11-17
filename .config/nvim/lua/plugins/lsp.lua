@@ -1,4 +1,11 @@
 return {
+    -- Own spec so :Mason works before any buffer triggers nvim-lspconfig; opts makes lazy call setup().
+    {
+        "mason-org/mason.nvim",
+        cmd = { "Mason", "MasonInstall", "MasonUninstall", "MasonUninstallAll", "MasonUpdate", "MasonLog" },
+        opts = {},
+    },
+
     {
         "neovim/nvim-lspconfig",
         event = { "BufReadPre", "BufNewFile" },
@@ -46,7 +53,6 @@ return {
                 "lua_ls", "texlab",
             }
 
-            require("mason").setup()
             require("mason-lspconfig").setup({
                 ensure_installed = lsp_list,
                 automatic_enable = lsp_list,
@@ -78,15 +84,16 @@ return {
             })
 
             vim.lsp.config("vimls", {
-                diagnostic = { enable = true },
-                indexes = {
-                    count = 8,
-                    gap = 100,
-                    projectRootPatterns = { "~/.vim", "nvim" },
+                init_options = {
+                    diagnostic = { enable = true },
+                    indexes = {
+                        count = 8,
+                        gap = 100,
+                    },
+                    isNeovim = true,
+                    iskeyword = "@,48-57,_,192-255,-#",
+                    suggest = { fromRuntimepath = true, fromVimruntime = true },
                 },
-                isNeovim = true,
-                iskeyword = "@,48-57,_,192-255,-#",
-                suggest = { fromRuntimepath = true, fromVimruntime = true },
             })
 
             vim.lsp.config("jsonls", { init_options = { provideFormatter = true } })

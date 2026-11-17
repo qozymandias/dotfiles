@@ -77,7 +77,7 @@ function force_push_to_different_origin() {
 
 function tcpdump_rest_requests() {
     port=$1
-    tcpdump -i lo -A -s 0 "tcp port $port and (((ip[2:2] - ((ip[0]&0xf)<<2)) - ((tcp[12]&0xf0)>>2)) != 0)" -w capture.pcap
+    tcpdump -i lo0 -A -s 0 "tcp port $port and (((ip[2:2] - ((ip[0]&0xf)<<2)) - ((tcp[12]&0xf0)>>2)) != 0)" -w capture.pcap
 }
 
 gtm() {

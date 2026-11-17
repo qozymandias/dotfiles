@@ -1,7 +1,7 @@
 # ~/.zprofile
-# Load .zshrc for interactive settings even in login shells (zsh sources
-# .zprofile for login shells before .zshrc, so just defer to .zshrc here).
-if [ -f "$HOME/.zshrc" ]; then
+# Note: zsh sources .zshrc itself for interactive shells (after this file), so only non-interactive login shells
+# (e.g. `zsh -lc`) need it here; sourcing it unconditionally ran it twice.
+if [[ ! -o interactive && -f "$HOME/.zshrc" ]]; then
     source "$HOME/.zshrc"
 fi
 

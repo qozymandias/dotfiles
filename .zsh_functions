@@ -1,7 +1,7 @@
 # Shell functions - sourced from ~/.zshrc
 
-# Note: parse_git_branch / parse_git_dirty have been replaced by zsh's
-# built-in vcs_info (see ~/.zshrc). They were ~3-5x slower on large repos.
+# Note: parse_git_branch / parse_git_dirty have been replaced by Starship's git modules (see ~/.zshrc).
+# They were ~3-5x slower on large repos.
 
 # Print the previous command's exit status when non-zero (for prompts)
 nonzero_return() {
@@ -21,8 +21,8 @@ force_push_to_different_origin() {
 # Capture HTTP-style traffic on a port to capture.pcap
 tcpdump_rest_requests() {
     local port=${1:?usage: tcpdump_rest_requests <port>}
-    tcpdump -i lo -A -s 0 \
-        '"tcp port $port and (((ip[2:2] - ((ip[0]&0xf)<<2)) - ((tcp[12]&0xf0)>>2)) != 0)"' \
+    tcpdump -i lo0 -A -s 0 \
+        "tcp port $port and (((ip[2:2] - ((ip[0]&0xf)<<2)) - ((tcp[12]&0xf0)>>2)) != 0)" \
         -w capture.pcap
 }
 
