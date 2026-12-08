@@ -75,16 +75,15 @@ aws_export_credentials() {
 #
 # Note: denies beat --allow-all-tools, so this list is the whole guardrail.
 # Only unrecoverable, publishing, escalating, or exfiltrating commands. Everything
-# else is recoverable from git or the reflog. Paths stay confined to the cwd plus
-# the explicitly added dirs (/tmp is a symlink to /private/tmp on macOS, so both).
+# else is recoverable from git or the reflog. Paths are unchecked: the path
+# heuristic misreads shell arguments (git subcommands, pathspecs) as paths and
+# prompts even under --add-dir'd dirs, so --add-dir could not stop the prompts.
 devpilot() {
     gh copilot \
         -- \
         --model "${DEVPILOT_MODEL:-claude-opus-5.5}" \
         --allow-all-tools \
-        --add-dir "$HOME/.cargo/registry" \
-        --add-dir /tmp \
-        --add-dir /private/tmp \
+        --allow-all-paths \
         --secret-env-vars=AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_SESSION_TOKEN,GITHUB_TOKEN \
         --deny-tool='shell(git clean)' \
         --deny-tool='shell(git push)' \
@@ -98,9 +97,7 @@ gdevpilot() {
         -- \
         --model "${DEVPILOT_MODEL:-claude-opus-5.5}" \
         --allow-all-tools \
-        --add-dir "$HOME/.cargo/registry" \
-        --add-dir /tmp \
-        --add-dir /private/tmp \
+        --allow-all-paths \
         --secret-env-vars=AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_SESSION_TOKEN,GITHUB_TOKEN \
         "$@"
 }
