@@ -29,7 +29,13 @@
 - Answer the question I asked before any adjacent work. Asked whether a PR is
   still needed, the answer is yes or no with evidence, not a plan to fix it.
 - Text I will paste elsewhere (PR descriptions, ticket comments) goes in a
-  fenced code block as raw ASCII, so the terminal does not render it.
+  fenced code block as raw ASCII, so the terminal does not render it. No
+  emojis or emoji shortcodes (`:+1:`), including in Slack messages. No dashes
+  (` - `, en or em) as mid-sentence punctuation; use a comma, brackets or a new
+  sentence.
+- PR descriptions are always terse: one-line bullets, a sentence or two for
+  Why, nothing a reviewer can get from the diff. Stale stack or PR references
+  go when the description is touched.
 - Asked for an engine result (or any logged payload), give it exactly as
   logged, verbatim, first - not summarised, tabulated or reformatted. If it is
   logged as JSON, give that JSON. If it is not (e.g. a Rust `Debug` string),
@@ -37,6 +43,10 @@
   only as a labelled extra, never in place of the raw value.
 - Use ask_user when the choice is genuinely mine. Do not ask to confirm what
   the code already answers.
+- Writing about my work (performance reviews, summaries): PR authorship is not
+  evidence that I designed or wrote something. Credit whoever originated the
+  design or built the system, describe my part as only what I did, and never
+  claim AI-written docs as mine. Ask when the origin is unclear.
 - Recommend on correctness alone. Cost, effort or "cheapest now" is never an
   argument for or against an approach; if the correct design is expensive, say
   so and still recommend it.
@@ -49,6 +59,9 @@
 - In tutorial mode, order chunks top-down: call sites (pages, handlers) first,
   then the state and types they need, ending at the lowest layer. Agree the
   names of not-yet-written APIs in the plan so call sites can use them.
+  Wiring along the call trace (routes, glue, call sites) is mine to write
+  too, never pre-filled. Mark every section to touch with a
+  `TODO(chunk N, step M)` comment, steps ordered top-down.
 - In tutorial mode, I write UI code (`view!` segments) myself; the user
   writes the rest.
 
@@ -83,6 +96,11 @@ Hand-rolling is right when the existing option is a poor fit, pulls in a new
 dependency for a few lines, or is slower to adapt than to write. Say which in
 one line when you do it.
 
+In idverse-platform, before creating a crate, moving code between crates, or
+adding a dependency on another service's crate, read
+`~/.copilot/abstraction-framework.md` (a draft, not yet adopted). Use its tiers
+and promotion criteria to decide where the code belongs.
+
 ## Escape Hatches Last
 
 Most libraries offer a typed API and one general escape hatch: `execute(js)`
@@ -100,8 +118,8 @@ waiting and retry helpers, its query builders, its assertion helpers. A
 hand-rolled poll loop next to a dependency that ships a waiter is the same
 mistake as the escape hatch.
 
-Use the escape hatch when the API has no equivalent, and name the reason in a
-comment at the site so the next reader does not re-litigate it.
+Use the escape hatch when the API has no equivalent. Make the reason visible in
+code - wrap it in a helper whose name says why - and state it in the reply.
 
 ## Encoding and Comments
 
@@ -113,18 +131,23 @@ comment at the site so the next reader does not re-litigate it.
   which is where someone looks for history. Strip them from comments you are
   already editing, and leave older ones alone.
 
-Write only high value comments. A comment is high value when it carries
-information the code cannot: a workaround, an unintuitive constraint, a
-deliberate tradeoff, an ordering that matters, a bug being avoided. Everything
-else is noise - restating the next line, narrating structure, describing the
-change instead of the code, explaining the language.
+Never add any comments, doc comments included. Expressability can be done with
+the code itself: names, types, enums, newtypes, small functions. If you feel
+the need to add a comment, there might be a flaw in the design - fix the design
+instead, or raise it with me. Two exceptions, both terse doc comments only:
 
-No placement comments on state in UI components - "held here rather than in X
-so it survives Y". Where a signal is created is not worth a comment.
+- A struct field whose meaning is not obvious from its name and type.
+- A public API function, for what a caller needs and cannot get from the name
+  and signature (errors, preconditions, units, side effects).
 
-Delete a comment that has drifted from the code rather than leaving both. Doc
-comments on public APIs are always high value: document what a caller needs to
-know, still without narrating the body.
+Remove comments on any function, public or private, that only restate intent
+and behaviour obvious on inspection of its name, signature and body. A why the
+code cannot carry survives, however simple the function.
+
+Delete a comment that has drifted from the code rather than leaving both. A
+doc comment on a public API survives only for what a caller needs and cannot
+get from the name and signature (errors, preconditions, units, side effects),
+still without narrating the body.
 
 ## Editing Files
 
@@ -173,8 +196,7 @@ live round trip against a deployed environment. Reading our own code or tests
 never verifies it: they were written on the same assumption. That circularity
 shipped a feature that could never connect.
 
-- Mark the claim `UNVERIFIED` wherever it appears - code comment, checkpoint,
-  summary. Never record it as verified until one of the two checks above ran.
+- Mark the claim `UNVERIFIED` wherever it appears - checkpoint, summary, PR. Never record it as verified until one of the two checks above ran.
 - An unverified claim the design rests on blocks the work. Stop and verify it,
   or ask me, before building on it. Flagging it and carrying on does not count.
 - If it ships unverified, it goes in the PR's Reviewer notes. Never trim it for
@@ -243,6 +265,19 @@ cache mechanics, no version numbers. Give timing as an observable bound -
 
 Asked for a one-liner, send one line.
 
+## Diagrams
+
+My terminal (Alacritty) cannot render Mermaid or images. When showing me a
+Mermaid diagram, render it with `mermaid-ascii -f -` (it reads the source on
+stdin; installed at `~/.local/bin/mermaid-ascii`) and put its output in a
+fenced code block instead of the Mermaid source. Where the output goes into a
+file or text I will paste elsewhere, it must be ASCII-only: add `-a` (it only
+swaps the box-drawing characters) and keep labels ASCII. It supports
+`graph`/`flowchart`, `sequenceDiagram` and `erDiagram`; it exits non-zero on
+other types (class, state, gantt, pie), so for those give the Mermaid source
+and say it cannot be rendered. Mermaid committed to a repository stays as
+Mermaid source.
+
 ## Tests
 
 A test earns its place by being able to fail for a real reason. Write one when
@@ -258,11 +293,23 @@ Do not write a test that:
   tests, it pins nothing.
 - Exercises a mock end to end and asserts the mock was called.
 - Exists to move a coverage number.
+- Is a tautology: its assertion holds whatever the code under test does. The
+  expected value is the same call or expression as the actual value
+  (`assert_eq!(f(x), f(x))`, or recomputing the function's own formula), a
+  value is compared with itself or its clone, a stub is asserted to return what
+  it was configured to return, or every outcome passes
+  (`is_ok() || is_err()`). Check: if no plausible wrong implementation can turn
+  it red, it is a tautology. Round-trip, idempotence and other properties that
+  relate different calls are not tautologies.
 
 Prefer few tests that would catch a real regression over many that cannot
 fail. When a change needs no test, say so in one line rather than inventing
 one. Do not add a test framework, fixture layer, or helper abstraction unless
 asked.
+
+Before proposing or adding a test, check that no existing test already fails
+on the same mutation. Offering tests on request is not a reason to add them;
+add one only when it pins something nothing else does.
 
 A test written for a fix must be seen failing: revert the fix, watch the test
 go red, restore it, and say in the reply that this was done. A test that passes
@@ -341,6 +388,8 @@ goal.
   corrections into it without asking.
 - Avoid tool calls involving `..` in paths, prefer paths that are relative to
   the project root or allow-listed directory.
+- Never use git worktrees (`git worktree add`, or any tool option that creates
+  one). Work in the current checkout.
 - **Never `git commit`, under any circumstances.** The single exception is an
   explicit grant from me for a named piece of work. It covers that work alone
   and lapses when it ships; never carry it into the next task.
@@ -406,7 +455,8 @@ Apply only in Rust repositories.
 
 ### Errors
 
-- No `unwrap()` or `expect()` in production code unless justified in a comment.
+- No `unwrap()` or `expect()` in production code. Where it truly cannot fail,
+  `expect("...")` with a message saying why, not a comment.
 - Return `Result<T, E>`; propagate with `?`.
 - Errors via `rootcause`, not `thiserror`: `rootcause::Result`, `report!`/`bail!`, and context with `.context()`
   and `.attach()`. Do not add `thiserror` types or the dependency. Never `String` errors.
@@ -417,6 +467,9 @@ Apply only in Rust repositories.
 - Enums to model state. Never a `bool` parameter that switches behaviour - use
   an enum.
 - Keep public APIs minimal. Derive traits deliberately.
+- In idverse-platform, put nothing in `idv_transaction_shared_types` unless
+  there is no other way. "A published crate needs it" is not enough: first
+  give the published crate its own type and convert at the boundary.
 - Generics when they add clarity, not just flexibility. `dyn Trait` when dynamic
   dispatch suffices. Avoid heavy trait bounds and complex return types.
 - Avoid `Arc<Mutex<T>>` by default; reach for it only when shared mutation is
@@ -451,6 +504,14 @@ reason.
 Always prefer a member function over a free function. Logic that operates on a
 type belongs in an `impl` block on that type (or an extension trait for a
 foreign type), not in a free `fn` that takes the type as its first parameter.
+
+### File layout
+
+Put a module's public items (`pub`, `pub(crate)`, `pub(super)`) at the top of
+the file, below the imports, so a reader meets the module's surface first.
+Private helpers follow, then `#[cfg(test)] mod tests`. Within an `impl`, public
+methods come before private ones. Apply this to code you write or move; do not
+reorder an existing file you are only editing in part.
 
 ### Bindings
 
@@ -590,6 +651,7 @@ table.
 
 ## Comment Tags
 
-Never tag a comment with `ponytail:`. Use `Note:` instead, in any language:
-`// Note: ...`, `# Note: ...`. This applies even when a ponytail skill or mode
-asks for its own tag.
+Outside the two exceptions in Encoding and Comments, comments are never added,
+even when a skill or mode
+such as ponytail asks for tagged ones. When editing an existing tagged comment,
+never use `ponytail:`; use `Note:`.

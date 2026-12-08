@@ -1,3 +1,8 @@
+-- gunt's own nvim has g:gunt set, and gunt maps <leader>gg there to return to it.
+local gunt_keys = vim.g.gunt and {} or {
+    { "<leader>gg", function() Snacks.terminal("gunt", { win = { style = "float" } }) end, desc = "gunt" },
+}
+
 return {
     {
         "qozymandias/snacks.nvim",
@@ -40,8 +45,7 @@ return {
             statuscolumn = { enabled = true },
             words       = { enabled = true },
         },
-        keys = {
-            { "<leader>gg", function() Snacks.lazygit() end, desc = "Lazygit" },
+        keys = vim.list_extend(gunt_keys, {
             { "<leader>nn", function() Snacks.notifier.show_history() end, desc = "Notification history" },
             { "<leader>un", function() Snacks.notifier.hide() end, desc = "Dismiss notifications" },
             { "<leader>fe", function() Snacks.explorer({ focus = false }) end, desc = "File explorer" },
@@ -59,7 +63,7 @@ return {
                 end,
                 desc = "Toggle focus file explorer",
             },
-        },
+        }),
         init = function()
             vim.env.LG_CONFIG_FILE = vim.fn.stdpath("config") .. "/lazygit.yml"
 
@@ -83,9 +87,9 @@ return {
                 end,
             })
 
-            -- gzy's nvim reaches VimEnter before any file is open, then fires GzyEdit each time gzy opens one.
+            -- gunt's nvim reaches VimEnter before any file is open, then fires GuntEdit each time gunt opens one.
             vim.api.nvim_create_autocmd("User", {
-                pattern = "GzyEdit",
+                pattern = "GuntEdit",
                 callback = function()
                     local tab = vim.api.nvim_get_current_tabpage()
                     vim.schedule(function() open_explorer(tab) end)
