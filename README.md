@@ -187,12 +187,71 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
 
 ### Steps
 
-- **1.** Prerequisites, from [Quick Setup](#quick-setup) steps 0-3: a C compiler and `make` (plugin and parser
-  builds), `git`, `node`/`npm` (Mason servers), `python3` (plus `python3-venv` on Linux), `ripgrep` and `fd`
-  (Telescope), `prettier`, `shfmt` and `shellcheck` (format and lint), and a Nerd Font in the terminal (icons). For
-  Rust, `rust-analyzer` comes from rustup (see [Rust specify](#rust-specify)).
+These steps stand alone; nothing from Quick Setup is needed. Packages Quick Setup already installed are no-ops.
 
-- **2.** Install [nvim](https://github.com/neovim/neovim/releases/tag/v0.12.2) (`>=0.12.2` required for treesitter `main` branch):
+- **1.** Install the dependencies. On macOS this needs the Command Line Tools (`xcode-select --install`, for
+  `git`, `make` and a C compiler) and [Homebrew](https://brew.sh).
+
+  ```bash
+  # NVIM_PYTHON_LOG_FILE in .zshrc writes here.
+  mkdir -p $HOME/.cache/nvim/
+
+  if [[ "$(uname)" == "Darwin" ]]; then
+    brew install git node python ripgrep fd shellcheck shfmt stylua black tree-sitter tree-sitter-cli lazygit
+    brew install --cask font-fira-code-nerd-font
+  else
+    sudo apt update
+    sudo apt install build-essential git curl unzip python3 python3-venv ripgrep fd-find shellcheck shfmt \
+        black -y
+    # Distro nodejs is too old for Mason's servers (Ubuntu 22.04 ships 12); NodeSource's nodejs includes npm.
+    curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh
+    sudo -E bash /tmp/nodesource_setup.sh
+    sudo apt install nodejs -y
+  fi
+
+  # Global npm packages go here. The linked .zshrc sets both variables for new shells; without it, add this
+  # export line to your shell rc.
+  mkdir -p $HOME/.npm-global
+  export NPM_CONFIG_PREFIX="$HOME/.npm-global" PATH="$HOME/.npm-global/bin:$PATH"
+  npm install -g neovim prettier
+  if [[ "$(uname)" != "Darwin" ]]; then
+    # tree-sitter CLI (required by nvim-treesitter main branch); stylua's official npm build
+    npm install -g tree-sitter-cli @johnnymorganz/stylua-bin
+  fi
+
+  python3 -m venv ~/.venvs/pynvim
+  # Activation is only needed here, to install into the venv. Nvim finds the venv through
+  # g:python3_host_prog in lua/config/options.lua; .zshrc activates it lazily on first python/pip call.
+  source ~/.venvs/pynvim/bin/activate
+  pip install pynvim
+  ```
+
+  What they are for: `make` and the C compiler build `telescope-fzf-native` and the treesitter parsers, `node`/`npm`
+  and `unzip` let Mason install servers, `ripgrep`/`fd` back the pickers, and `prettier`, `black`, `shfmt`,
+  `stylua` and `shellcheck` are the formatters and linter.
+
+  > Homebrew note: the `tree-sitter` formula only ships the C library; the CLI used by
+  > nvim-treesitter `main` is the separate `tree-sitter-cli` formula.
+
+  > [lazygit](https://github.com/jesseduffield/lazygit) is required by the Snacks `<leader>gg` keymap (config in
+  > `.config/nvim/lazygit.yml`). On Linux, install it per its README.
+
+  > The terminal must use a [Nerd Font](https://www.nerdfonts.com/font-downloads) for icons. On Linux or WSL,
+  > install one yourself (Alacritty's config expects `FiraCode Nerd Font`).
+
+  > Rust: `rust-analyzer` comes from rustup, not Mason (see [Rust specify](#rust-specify)).
+
+- **2.** Install [nvim](https://github.com/neovim/neovim/releases) (`>=0.12.2` required for treesitter `main`
+  branch). Either option works.
+
+  **Homebrew** (macOS, or Linux with Homebrew):
+
+  ```bash
+  brew install neovim
+  nvim --version | head -1   # must be v0.12.2 or newer
+  ```
+
+  **Release tarball** (pinned version):
 
   ```bash
   if [[ "$(uname)" == "Darwin" ]]; then
@@ -210,47 +269,15 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
   mv $NVIM_TAR nvim
   ```
 
-  The linked `.zshrc` puts `$HOME/dev/nvim/nvim/bin` on `PATH` for new shells; without it, add that yourself. For
-  the current shell:
+  The linked `.zshrc` puts `/opt/homebrew/bin` and then `$HOME/dev/nvim/nvim/bin` on `PATH` for new shells, so with
+  both installed the Homebrew `nvim` runs (check with `which nvim`). Without that `.zshrc`, add this to your shell
+  rc after a tarball install, and run it in the current shell:
 
   ```bash
   export PATH="$HOME/dev/nvim/nvim/bin:$PATH"
   ```
 
-- **3.** Install the nvim-specific deps:
-
-  ```bash
-  # NVIM_PYTHON_LOG_FILE in .zshrc writes here.
-  mkdir -p $HOME/.cache/nvim/
-
-  if [[ "$(uname)" == "Darwin" ]]; then
-    brew install tree-sitter tree-sitter-cli lazygit
-  else
-    sudo apt install black -y
-    # tree-sitter CLI (required by nvim-treesitter main branch)
-    npm install -g tree-sitter-cli
-  fi
-
-  python3 -m venv ~/.venvs/pynvim
-  # Activation is only needed here, to install into the venv. Nvim finds the venv through
-  # g:python3_host_prog in lua/config/options.lua; .zshrc activates it lazily on first python/pip call.
-  source ~/.venvs/pynvim/bin/activate
-  pip install pynvim
-
-  if [[ "$(uname)" == "Darwin" ]]; then
-    pip install black
-  fi
-
-  npm install -g neovim
-  ```
-
-  > Homebrew note: the `tree-sitter` formula only ships the C library; the CLI used by
-  > nvim-treesitter `main` is the separate `tree-sitter-cli` formula.
-
-  > [lazygit](https://github.com/jesseduffield/lazygit) is required by the Snacks `<leader>gg` keymap (config in
-  > `.config/nvim/lazygit.yml`). On Linux, install it per its README.
-
-- **4.** Link the config (skip if Quick Setup step 4 ran). An existing real `~/.config/nvim` is moved aside first:
+- **3.** Link the config (skip if Quick Setup step 4 ran). An existing real `~/.config/nvim` is moved aside first:
 
   ```bash
   mkdir -p $HOME/.config
@@ -260,9 +287,13 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
   ln -sfn ~/dev/dotfiles/.config/nvim $HOME/.config/nvim
   ```
 
-- **5.** Start `nvim`. lazy.nvim bootstraps and installs all plugins on first launch. Mason auto-installs the LSP servers listed in `lua/plugins/lsp.lua`. Treesitter parsers compile on first use.
+- **4.** Start `nvim`. lazy.nvim bootstraps and installs all plugins on first launch. Mason auto-installs the LSP
+  servers listed in `lua/plugins/lsp.lua`. Treesitter parsers compile on first use.
 
-- **6.** Verify everything is healthy:
+  On the first launch the parser messages end in a "Press ENTER" prompt; Mason's installs start once it is
+  dismissed. Headless launches never install servers.
+
+- **5.** Verify everything is healthy:
 
   ```
   :Lazy
