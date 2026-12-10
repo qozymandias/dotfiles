@@ -7,8 +7,21 @@ g.loaded_perl_provider = 0
 g.loaded_ruby_provider = 0
 g.python3_host_prog = vim.fn.expand("~/.venvs/pynvim/bin/python")
 
+local function theme_mode()
+    local path = vim.fn.expand("~/.config/theme-mode")
+    if vim.fn.filereadable(path) == 0 then
+        return "light"
+    end
+    local mode = vim.trim(vim.fn.readfile(path, "", 1)[1] or "")
+    if mode == "light" or mode == "dark" then
+        return mode
+    end
+    vim.notify(("%s holds %q, expected light or dark; using light"):format(path, mode), vim.log.levels.ERROR)
+    return "light"
+end
+
 opt.termguicolors = true
-opt.background = "light"
+opt.background = theme_mode()
 opt.completeopt = { "menu", "menuone", "noselect" }
 
 opt.history = 5000
