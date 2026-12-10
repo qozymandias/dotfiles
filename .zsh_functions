@@ -134,3 +134,5 @@ unpack() {
         *) print -u2 "unsupported archive: $file"; return 1 ;;
     esac
 }
+
+theme() { "$HOME/dev/dotfiles/install.sh" --only theme --theme "${1:?usage: theme light|dark}"; }

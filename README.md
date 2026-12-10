@@ -22,10 +22,13 @@ git clone https://github.com/qozymandias/dotfiles.git ~/dev/dotfiles
 ~/dev/dotfiles/install.sh                                  # asks about each component
 ~/dev/dotfiles/install.sh --only nvim,theme --theme dark   # no component questions
 ~/dev/dotfiles/install.sh --all                            # every component, light theme
+~/dev/dotfiles/install.sh --all --dry-run                  # print what it would replace and run, change nothing
+~/dev/dotfiles/install.sh --restore                        # move the newest backups back
 ```
 
 The flags only skip the component questions; the replace confirmation below, `sudo`, Homebrew's installer and
-`ssh-keygen` (passphrase) still prompt.
+`ssh-keygen` (passphrase) still prompt. `--yes` answers the replace (or restore) confirmation, which is required
+without a terminal.
 
 | Component  | What it does                                                    | Manual steps           |
 | ---------- | --------------------------------------------------------------- | ---------------------- |
@@ -33,18 +36,23 @@ The flags only skip the component questions; the replace confirmation below, `su
 | `terminal` | Alacritty, FiraCode Nerd Font, tmux, TPM plugins                | Quick Setup 2, 4 (TPM) |
 | `deps`     | General packages, fzf, global npm packages                      | Quick Setup 3          |
 | `links`    | Every symlink                                                   | Quick Setup 4          |
-| `nvim`     | Neovim, its dependencies, config link, pynvim venv              | Neovim setup 1-3       |
+| `nvim`     | Neovim v0.13.0, its dependencies, plugins, LSP servers, parsers | Neovim setup 1-4       |
 | `theme`    | Light (default) or dark                                         | Theme                  |
 | `work`     | moon, AWS CLI, Granted (asked with default no)                  | Work-related           |
 
 Safe to rerun. Before installing anything it lists every existing path the chosen components will replace and asks
 to continue (default no). Each listed path, file or symlink, is moved to `<name>.bak.<timestamp>` first; symlinks
 already pointing into the repo and a `~/.config/theme-mode` holding `light` or `dark` are replaced without a
-backup. `brew install` upgrades anything outdated (`deps` also runs `brew upgrade`).
-On Linux it uses `apt` and the nvim release tarball, and leaves Alacritty, the font, lazygit, the AWS CLI and
-Granted to you. Still manual everywhere:
-the first `nvim` launch (Neovim setup step 4), Quick Setup step 6, the Windows side of WSL, and the work repos,
-registry and ClickHouse.
+backup. `--restore` lists the newest backup of each managed path, then moves it back (the `~/.ssh/id.pub` backup
+stays manual). Nothing runs `brew upgrade` or `apt upgrade`, and Homebrew runs with `HOMEBREW_NO_INSTALL_UPGRADE`
+so listed packages already installed keep their version; installing a missing one can still upgrade its outdated
+dependents. The `nvim` component also makes the nvim data, state and cache
+folders writable, failing with the `chown` to run when root owns them.
+On Linux it uses `apt`, and leaves Alacritty, the font, lazygit, the AWS CLI and Granted to you. Still manual
+everywhere: Quick Setup step 6, the Windows side of WSL, and the work repos, registry and ClickHouse.
+
+CI ([`.github/workflows/install.yml`](./.github/workflows/install.yml)) lints the script and runs every component
+but `prereqs` on Ubuntu and macOS: dry run, install, a rerun that must replace nothing, then `--restore`.
 
 The steps below are what the script does, for reference or a manual install.
 
@@ -112,13 +120,12 @@ The steps below are what the script does, for reference or a manual install.
   mkdir -p $HOME/.npm-global
 
   if [[ "$(uname)" == "Darwin" ]]; then
-    brew update && brew upgrade
     # git: Apple's /usr/bin/git is a shim that execs Xcode's git, doubling process start-up cost (slow
     # under endpoint security scanning, e.g. Defender). Homebrew's git runs directly.
     brew install git python node npm ripgrep pkg-config openssl cmake llvm ninja shellcheck jq git-lfs \
         shfmt fd bash-completion@2 binutils starship htop gh
   else
-    sudo apt update && sudo apt upgrade -y
+    sudo apt update
     sudo apt install python3 python3-pip python3-venv nodejs npm ripgrep pkg-config libssl-dev cmake \
         libclang-dev ninja-build shellcheck jq shfmt git-lfs bash-completion htop -y
   fi
@@ -224,6 +231,9 @@ Back to light:
 rm -f ~/.config/alacritty/theme.toml ~/.config/theme-mode
 ```
 
+With `.zsh_functions` or `.bash_functions` linked, `theme dark` and `theme light` do the same through the install
+script.
+
 On WSL the Alacritty commands do not reach Windows Alacritty. Run the `theme-mode` line (or the `rm` of it) inside
 WSL, and copy `solarized-dark.toml` (or back to `solarized-light.toml`, not deleting it) over
 `%USERPROFILE%\.config\alacritty\theme.toml` on Windows.
@@ -317,37 +327,31 @@ These steps stand alone; nothing from Quick Setup is needed. Packages Quick Setu
 
   > Rust: `rust-analyzer` comes from rustup, not Mason (see [Rust specify](#rust-specify)).
 
-- **2.** Install [nvim](https://github.com/neovim/neovim/releases) (`>=0.12.2` required for treesitter `main`
-  branch). Either option works.
+- **2.** Install [nvim](https://github.com/neovim/neovim/releases). The install script pins v0.13.0 from the
+  release tarball; any version from 0.12.2 (required for treesitter `main`) works.
 
-  **Homebrew** (macOS, or Linux with Homebrew):
-
-  ```bash
-  brew install neovim
-  nvim --version | head -1   # must be v0.12.2 or newer
-  ```
-
-  **Release tarball** (pinned version):
+  **Release tarball** (pinned, what the script does):
 
   ```bash
-  if [[ "$(uname)" == "Darwin" ]]; then
-    brew install wget
-    NVIM_TAR="nvim-macos-arm64"
-  else
-    sudo apt install wget
-    NVIM_TAR="nvim-linux-x86_64"
-  fi
+  os=linux; [[ "$(uname)" == "Darwin" ]] && os=macos
+  arch=x86_64; [[ "$(uname -m)" == arm64 || "$(uname -m)" == aarch64 ]] && arch=arm64
+  NVIM_TAR="nvim-$os-$arch"
 
   mkdir -p $HOME/dev/nvim
   cd $HOME/dev/nvim
-  wget https://github.com/neovim/neovim/releases/download/v0.12.4/$NVIM_TAR.tar.gz
-  tar xvf $NVIM_TAR.tar.gz
+  curl -fsSL https://github.com/neovim/neovim/releases/download/v0.13.0/$NVIM_TAR.tar.gz | tar xz
   mv $NVIM_TAR nvim
   ```
 
-  The linked `.zshrc` puts `/opt/homebrew/bin` and then `$HOME/dev/nvim/nvim/bin` on `PATH` for new shells, so with
-  both installed the Homebrew `nvim` runs (check with `which nvim`). Without that `.zshrc`, add this to your shell
-  rc after a tarball install, and run it in the current shell:
+  **Homebrew** (unpinned):
+
+  ```bash
+  brew install neovim
+  ```
+
+  The linked `.zshrc` and `.bashrc` put `$HOME/dev/nvim/nvim/bin` ahead of `/opt/homebrew/bin` on `PATH` for new
+  shells, so with both installed the tarball `nvim` runs (check with `which nvim`). Without them, add this to your
+  shell rc after a tarball install, and run it in the current shell:
 
   ```bash
   export PATH="$HOME/dev/nvim/nvim/bin:$PATH"
@@ -365,11 +369,15 @@ These steps stand alone; nothing from Quick Setup is needed. Packages Quick Setu
 
   nvim is light by default. For dark, write `dark` to `~/.config/theme-mode` (see [Theme](#theme-light-or-dark)).
 
-- **4.** Start `nvim`. lazy.nvim bootstraps and installs all plugins on first launch. Mason auto-installs the LSP
-  servers listed in `lua/plugins/lsp.lua`. Treesitter parsers compile on first use.
+- **4.** Install the plugins (at the `lazy-lock.json` commits), the LSP servers and the treesitter parsers listed in
+  `lua/config/ensure_installed.lua`. It exits non-zero and prints the cause if anything fails:
 
-  On the first launch the parser messages end in a "Press ENTER" prompt; Mason's installs start once it is
-  dismissed. Headless launches never install servers.
+  ```bash
+  nvim --headless --cmd "luafile $HOME/.config/nvim/scripts/bootstrap.lua"
+  ```
+
+  Without it, the first interactive `nvim` launch installs them too; Mason starts once the parser messages' "Press
+  ENTER" prompt is dismissed. Other headless launches never install servers.
 
 - **5.** Verify everything is healthy:
 

@@ -148,3 +148,5 @@ update_rust_version() {
 # TODO: cargo macro expander function
 #
 # argo expand -p idkit_models_core --all-features
+
+theme() { "$HOME/dev/dotfiles/install.sh" --only theme --theme "${1:?usage: theme light|dark}"; }

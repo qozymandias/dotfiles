@@ -1,0 +1,37 @@
+name: install
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y shellcheck shfmt
+      - run: shellcheck install.sh
+      - run: shfmt -i 4 -ci -d install.sh
+
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      COMPONENTS: terminal,deps,links,nvim,theme,work
+    steps:
+      - uses: actions/checkout@v7
+      - run: mkdir -p ~/dev && ln -s "$GITHUB_WORKSPACE" ~/dev/dotfiles
+      - name: dry run
+        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --dry-run
+      - name: install
+        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --yes
+      - name: rerun replaces nothing
+        run: |
+          out="$(~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --yes)"
+          echo "$out"
+          if grep -q 'will be moved' <<<"$out"; then exit 1; fi
+      - name: restore
+        run: ~/dev/dotfiles/install.sh --restore --yes

@@ -47,11 +47,7 @@ return {
             local capabilities = require("blink.cmp").get_lsp_capabilities()
             local flag_args = { debounce_text_changes = 150 }
 
-            local lsp_list = {
-                "cssls", "marksman", "ts_ls", "yamlls", "taplo",
-                "bashls", "pyright", "html", "vimls", "jsonls",
-                "lua_ls", "texlab",
-            }
+            local lsp_list = require("config.ensure_installed").servers
 
             require("mason-lspconfig").setup({
                 ensure_installed = lsp_list,
