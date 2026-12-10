@@ -3,14 +3,17 @@ set -euo pipefail
 
 readonly DOTFILES="$HOME/dev/dotfiles"
 readonly COMPONENTS="prereqs terminal deps links nvim theme work"
-readonly NVIM_TARBALL_VERSION="v0.12.4"
+readonly NVIM_VERSION="v0.13.0"
+readonly NVIM_DIR="$HOME/dev/nvim/nvim"
 
 export NPM_CONFIG_PREFIX="$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
+export HOMEBREW_NO_INSTALL_UPGRADE=1
 
 usage() {
     cat <<EOF
-Usage: ./install.sh [--all | --only <list>] [--theme light|dark]
+Usage: ./install.sh [--all | --only <list>] [--theme light|dark] [--yes] [--dry-run]
+       ./install.sh --restore [--yes] [--dry-run]
 
 Without --all or --only, asks about each component in turn.
 
@@ -19,6 +22,9 @@ Components: ${COMPONENTS// /, }
   --all            install every component
   --only <list>    comma-separated components to install, skipping the rest
   --theme <mode>   light (default) or dark; selects the theme component
+  --restore        move the newest <path>.bak.<timestamp> of each managed path back
+  --yes            replace or restore the listed paths without asking
+  --dry-run        print the paths it would replace and the commands it would run, change nothing
   -h, --help       show this help
 EOF
 }
@@ -38,7 +44,17 @@ is_macos() { [[ "$(uname)" == "Darwin" ]]; }
 
 is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
 
-require_brew() { has brew || die "Homebrew is missing; run the prereqs component first"; }
+run() {
+    if ((DRY_RUN)); then
+        printf '    would run:'
+        printf ' %q' "$@"
+        printf '\n'
+    else
+        "$@"
+    fi
+}
+
+require_brew() { has brew || ((DRY_RUN)) || die "Homebrew is missing; run the prereqs component first"; }
 
 load_brew() {
     local brew
@@ -79,17 +95,21 @@ move_aside() {
     local backup
     backup="$1.bak.$(date +%s)"
     [[ ! -e "$backup" && ! -L "$backup" ]] || die "$backup already exists; rerun in a second"
-    mv "$1" "$backup"
-    note "moved existing $1 to $backup"
+    note "moving existing $1 to $backup"
+    run mv "$1" "$backup"
 }
 
 is_repo_link() { [[ -L "$1" && "$(readlink "$1")" == "$DOTFILES"/* ]]; }
 
 is_mode_file() { [[ ! -L "$1" && -f "$1" && "$(cat "$1")" =~ ^(light|dark)$ ]]; }
 
+is_installer_owned() {
+    is_repo_link "$1" || { [[ "$1" == "$HOME/.config/theme-mode" ]] && is_mode_file "$1"; }
+}
+
 clear_path() {
-    if is_repo_link "$1"; then
-        rm "$1"
+    if is_installer_owned "$1"; then
+        run rm "$1"
     elif [[ -e "$1" || -L "$1" ]]; then
         move_aside "$1"
     fi
@@ -98,9 +118,9 @@ clear_path() {
 link() {
     local src="$DOTFILES/$1" dst="$2"
     if [[ "$dst" -ef "$src" ]]; then return 0; fi
-    mkdir -p "$(dirname "$dst")"
+    run mkdir -p "$(dirname "$dst")"
     clear_path "$dst"
-    ln -s "$src" "$dst"
+    run ln -s "$src" "$dst"
 }
 
 links_for() {
@@ -142,11 +162,22 @@ link_component() {
 
 describe_replacement() {
     local dst="$1" src="${2:-}"
-    if [[ -n "$src" && "$dst" -ef "$src" ]] || is_repo_link "$dst"; then return 0; fi
+    if [[ -n "$src" && "$dst" -ef "$src" ]] || is_installer_owned "$dst"; then return 0; fi
     if [[ -L "$dst" ]]; then
         echo "  $dst (symlink to $(readlink "$dst"))"
     elif [[ -e "$dst" ]]; then
         echo "  $dst"
+    fi
+}
+
+installed_nvim_version() { "$NVIM_DIR/bin/nvim" --version 2>/dev/null | sed -n 1p || true; }
+
+describe_nvim_replacement() {
+    local version
+    if [[ ! -e "$NVIM_DIR" && ! -L "$NVIM_DIR" ]]; then return 0; fi
+    version="$(installed_nvim_version)"
+    if [[ "$version" != "NVIM $NVIM_VERSION" ]]; then
+        echo "  $NVIM_DIR (${version:-not a working nvim}; $NVIM_VERSION is pinned)"
     fi
 }
 
@@ -158,10 +189,17 @@ replacements_for() {
         done < <(links_for "$component")
     done
     if [[ " $1 " == *" prereqs "* && ! -f "$HOME/.ssh/id" ]]; then describe_replacement "$HOME/.ssh/id.pub"; fi
+    if [[ " $1 " == *" nvim "* ]]; then describe_nvim_replacement; fi
     if [[ " $1 " == *" theme "* ]]; then
         if [[ "$THEME" == light ]]; then describe_replacement "$HOME/.config/alacritty/theme.toml"; fi
-        if ! is_mode_file "$HOME/.config/theme-mode"; then describe_replacement "$HOME/.config/theme-mode"; fi
+        describe_replacement "$HOME/.config/theme-mode"
     fi
+}
+
+confirm() {
+    if ((DRY_RUN || ASSUME_YES)); then return 0; fi
+    { : </dev/tty; } 2>/dev/null || die "no terminal to confirm on; rerun from a terminal or pass --yes"
+    ask_yes_no "Continue?" n || die "aborted; nothing changed"
 }
 
 confirm_replacements() {
@@ -169,53 +207,123 @@ confirm_replacements() {
     replacements="$(replacements_for "$1" | sort -u)"
     if [[ -z "$replacements" ]]; then return 0; fi
     printf '\nThese existing paths will be moved to <path>.bak.<timestamp> and replaced:\n%s\n\n' "$replacements"
-    { : </dev/tty; } 2>/dev/null || die "no terminal to confirm on; rerun from a terminal"
-    ask_yes_no "Continue?" n || die "aborted; nothing changed"
+    confirm
+}
+
+managed_paths() {
+    local component src dst
+    for component in $COMPONENTS; do
+        while read -r src dst; do
+            echo "$HOME/$dst"
+        done < <(links_for "$component")
+    done
+    echo "$HOME/.config/alacritty/theme.toml"
+    echo "$HOME/.config/theme-mode"
+    echo "$NVIM_DIR"
+}
+
+latest_backup() {
+    local candidate stamp best="" best_stamp=0
+    for candidate in "$1".bak.*; do
+        stamp="${candidate#"$1".bak.}"
+        if [[ "$stamp" =~ ^[0-9]+$ ]] && ((stamp > best_stamp)); then
+            best="$candidate"
+            best_stamp="$stamp"
+        fi
+    done
+    echo "$best"
+}
+
+restore_backups() {
+    local path backup plan=""
+    while read -r path; do
+        if [[ -n "$(latest_backup "$path")" ]]; then plan="$plan$path"$'\n'; fi
+    done < <(managed_paths | sort -u)
+    [[ -n "$plan" ]] || die "no backups to restore"
+    printf '\nThese backups will be moved back:\n'
+    while read -r path; do
+        backup="$(latest_backup "$path")"
+        if [[ -e "$path" || -L "$path" ]] && ! is_installer_owned "$path"; then
+            echo "  $backup -> $path (the current one is moved aside first)"
+        else
+            echo "  $backup -> $path"
+        fi
+    done < <(printf '%s' "$plan")
+    printf '\n'
+    confirm
+    while read -r path; do
+        backup="$(latest_backup "$path")"
+        clear_path "$path"
+        run mkdir -p "$(dirname "$path")"
+        note "restoring $backup"
+        run mv "$backup" "$path"
+    done < <(printf '%s' "$plan")
 }
 
 install_node_linux() {
     if has node && (($(node -p 'process.versions.node.split(".")[0]') >= 22)); then return 0; fi
-    curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh
-    sudo -E bash /tmp/nodesource_setup.sh
-    sudo apt install -y nodejs
+    run curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh
+    run sudo -E bash /tmp/nodesource_setup.sh
+    run sudo apt install -y nodejs
+}
+
+download_nvim() {
+    local tarball="$1" tmp
+    tmp="$(mktemp -d)"
+    curl -fsSL "https://github.com/neovim/neovim/releases/download/$NVIM_VERSION/$tarball.tar.gz" | tar xz -C "$tmp"
+    mkdir -p "$(dirname "$NVIM_DIR")"
+    mv "$tmp/$tarball" "$NVIM_DIR"
+    rm -rf "$tmp"
 }
 
 install_nvim_tarball() {
-    local arch tarball dir="$HOME/dev/nvim"
+    local os=linux arch
+    if is_macos; then os=macos; fi
     case "$(uname -m)" in
         x86_64) arch=x86_64 ;;
         aarch64 | arm64) arch=arm64 ;;
         *) die "no nvim release tarball for $(uname -m)" ;;
     esac
-    tarball="nvim-linux-$arch"
-    if [[ -x "$dir/nvim/bin/nvim" ]]; then
-        "$dir/nvim/bin/nvim" --clean --headless "+if !has('nvim-0.12.2') | cquit | endif" +qall ||
-            die "$dir/nvim is older than 0.12.2; move it aside and rerun"
-        note "keeping $("$dir/nvim/bin/nvim" --version | sed -n 1p) in $dir/nvim"
+    if [[ "$(installed_nvim_version)" == "NVIM $NVIM_VERSION" ]]; then
+        note "keeping NVIM $NVIM_VERSION in $NVIM_DIR"
         return 0
     fi
-    mkdir -p "$dir"
-    curl -fsSL "https://github.com/neovim/neovim/releases/download/$NVIM_TARBALL_VERSION/$tarball.tar.gz" |
-        tar xz -C "$dir"
-    mv "$dir/$tarball" "$dir/nvim"
+    clear_path "$NVIM_DIR"
+    run download_nvim "nvim-$os-$arch"
 }
+
+repair_nvim_dirs() {
+    local dir
+    for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/nvim" "${XDG_STATE_HOME:-$HOME/.local/state}/nvim" \
+        "${XDG_CACHE_HOME:-$HOME/.cache}/nvim"; do
+        run mkdir -p "$dir" 2>/dev/null || die "cannot create $dir; check who owns the folders above it"
+        run chmod -R u+rwX "$dir" 2>/dev/null ||
+            die "$dir holds files you do not own; run: sudo chown -R \"\$USER\" \"$dir\", then rerun"
+    done
+}
+
+install_homebrew() { /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; }
+
+install_moon_linux() { curl -fsSL https://moonrepo.dev/install/moon.sh | MOON_CLI_NO_MODIFY_PATH=1 bash; }
+
+write_theme_mode() { echo "$THEME" >"$HOME/.config/theme-mode"; }
 
 install_prereqs() {
     step "Prerequisites: Command Line Tools, Homebrew, SSH key"
     if is_macos; then
         if ! xcode-select -p >/dev/null 2>&1; then
-            xcode-select --install || true
-            die "finish the Command Line Tools install, then rerun ./install.sh"
+            run xcode-select --install || true
+            ((DRY_RUN)) || die "finish the Command Line Tools install, then rerun ./install.sh"
         fi
         if ! has brew; then
-            /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+            run install_homebrew
             load_brew
         fi
     fi
     if [[ ! -f "$HOME/.ssh/id" ]]; then
-        mkdir -p "$HOME/.ssh"
+        run mkdir -p "$HOME/.ssh"
         clear_path "$HOME/.ssh/id.pub"
-        ssh-keygen -t ed25519 -f "$HOME/.ssh/id"
+        run ssh-keygen -t ed25519 -f "$HOME/.ssh/id"
         note "add ~/.ssh/id.pub to GitHub (and Shipyard for work)"
     fi
 }
@@ -227,50 +335,47 @@ install_terminal() {
         if [[ -d /Applications/Alacritty.app ]]; then
             note "keeping existing /Applications/Alacritty.app"
         else
-            brew install --cask alacritty
+            run brew install --cask alacritty
         fi
-        brew install --cask font-fira-code-nerd-font
-        brew install tmux
+        run brew install --cask font-fira-code-nerd-font
+        run brew install tmux
     else
-        sudo apt update
-        sudo apt install -y tmux zsh git
+        run sudo apt update
+        run sudo apt install -y tmux zsh git
         note "install Alacritty and FiraCode Nerd Font yourself (on WSL, on Windows); see README step 2"
     fi
     link_component terminal
     if [[ ! -d "$HOME/.tmux/plugins/tpm" ]]; then
-        git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
+        run git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
     fi
-    if tmux info >/dev/null 2>&1; then
-        tmux set-environment -g TMUX_PLUGIN_MANAGER_PATH "$HOME/.tmux/plugins/"
+    if ((DRY_RUN)) || tmux info >/dev/null 2>&1; then
+        run tmux set-environment -g TMUX_PLUGIN_MANAGER_PATH "$HOME/.tmux/plugins/"
     fi
-    "$HOME/.tmux/plugins/tpm/bin/install_plugins"
-    if tmux info >/dev/null 2>&1; then tmux source-file "$HOME/.tmux.conf"; fi
+    run "$HOME/.tmux/plugins/tpm/bin/install_plugins"
+    if ((DRY_RUN)) || tmux info >/dev/null 2>&1; then run tmux source-file "$HOME/.tmux.conf"; fi
 }
 
 install_deps() {
     step "General dependencies"
-    mkdir -p "$HOME/.npm-global"
+    run mkdir -p "$HOME/.npm-global"
     if is_macos; then
         require_brew
-        brew update
-        brew upgrade
-        brew install git python node npm ripgrep pkg-config openssl cmake llvm ninja shellcheck jq git-lfs \
+        run brew install git python node npm ripgrep pkg-config openssl cmake llvm ninja shellcheck jq git-lfs \
             shfmt fd bash-completion@2 binutils starship htop gh
     else
-        sudo apt update
-        sudo apt upgrade -y
-        sudo apt install -y curl git python3 python3-pip python3-venv ripgrep pkg-config libssl-dev cmake \
+        run sudo apt update
+        run sudo apt install -y curl git python3 python3-pip python3-venv ripgrep pkg-config libssl-dev cmake \
             libclang-dev ninja-build shellcheck jq shfmt git-lfs bash-completion htop
         install_node_linux
     fi
     if [[ ! -d "$HOME/.fzf" ]]; then
-        git clone --depth 1 https://github.com/junegunn/fzf.git "$HOME/.fzf"
+        run git clone --depth 1 https://github.com/junegunn/fzf.git "$HOME/.fzf"
     fi
     local fzf_args=(--key-bindings --completion --no-update-rc --no-fish --no-nushell)
     if [[ -e "$HOME/.fzf.bash" || -L "$HOME/.fzf.bash" ]]; then fzf_args+=(--no-bash); fi
     if [[ -e "$HOME/.fzf.zsh" || -L "$HOME/.fzf.zsh" ]]; then fzf_args+=(--no-zsh); fi
-    "$HOME/.fzf/install" "${fzf_args[@]}"
-    npm install -g typescript prettier doctoc
+    run "$HOME/.fzf/install" "${fzf_args[@]}"
+    run npm install -g typescript prettier doctoc
 }
 
 install_links() {
@@ -279,46 +384,45 @@ install_links() {
 }
 
 install_nvim() {
-    step "Neovim"
-    mkdir -p "$HOME/.cache/nvim" "$HOME/.npm-global"
+    step "Neovim $NVIM_VERSION"
+    run mkdir -p "$HOME/.cache/nvim" "$HOME/.npm-global"
     if is_macos; then
         require_brew
-        brew install git node python ripgrep fd shellcheck shfmt stylua black tree-sitter tree-sitter-cli \
-            lazygit neovim
-        brew install --cask font-fira-code-nerd-font
+        run brew install git node python ripgrep fd shellcheck shfmt stylua black tree-sitter tree-sitter-cli \
+            lazygit
+        run brew install --cask font-fira-code-nerd-font
     else
-        sudo apt update
-        sudo apt install -y build-essential git curl unzip python3 python3-venv ripgrep fd-find shellcheck \
+        run sudo apt update
+        run sudo apt install -y build-essential git curl unzip python3 python3-venv ripgrep fd-find shellcheck \
             shfmt black
         install_node_linux
-        npm install -g tree-sitter-cli @johnnymorganz/stylua-bin
-        install_nvim_tarball
+        run npm install -g tree-sitter-cli @johnnymorganz/stylua-bin
         note "install lazygit yourself for <leader>gg: https://github.com/jesseduffield/lazygit"
     fi
-    npm install -g neovim prettier
+    install_nvim_tarball
+    run npm install -g neovim prettier
     link_component nvim
-    if [[ ! -d "$HOME/.venvs/pynvim" ]]; then python3 -m venv "$HOME/.venvs/pynvim"; fi
-    "$HOME/.venvs/pynvim/bin/pip" install --quiet pynvim
+    if [[ ! -d "$HOME/.venvs/pynvim" ]]; then run python3 -m venv "$HOME/.venvs/pynvim"; fi
+    run "$HOME/.venvs/pynvim/bin/pip" install --quiet pynvim
+    repair_nvim_dirs
+    note "installing plugins, LSP servers and treesitter parsers"
+    run "$NVIM_DIR/bin/nvim" --headless --cmd "luafile $DOTFILES/.config/nvim/scripts/bootstrap.lua"
     if [[ ! "$HOME/.zshrc" -ef "$DOTFILES/.zshrc" ]]; then
-        local nvim_bin="$HOME/dev/nvim/nvim/bin"
-        if is_macos; then nvim_bin="$(brew --prefix)/bin"; fi
         note "without the links component, add to your shell rc:"
-        note "  export NPM_CONFIG_PREFIX=\"\$HOME/.npm-global\" PATH=\"$nvim_bin:\$HOME/.npm-global/bin:\$PATH\""
+        note "  export NPM_CONFIG_PREFIX=\"\$HOME/.npm-global\" PATH=\"$NVIM_DIR/bin:\$HOME/.npm-global/bin:\$PATH\""
     fi
-    note "start nvim and dismiss the first Press ENTER prompt so Mason installs the LSP servers"
 }
 
 install_theme() {
     step "Theme: $THEME"
-    local alacritty_theme="$HOME/.config/alacritty/theme.toml"
-    mkdir -p "$HOME/.config/alacritty"
+    run mkdir -p "$HOME/.config/alacritty"
     if [[ "$THEME" == dark ]]; then
         link_component theme
     else
-        clear_path "$alacritty_theme"
+        clear_path "$HOME/.config/alacritty/theme.toml"
     fi
-    if ! is_mode_file "$HOME/.config/theme-mode"; then clear_path "$HOME/.config/theme-mode"; fi
-    echo "$THEME" >"$HOME/.config/theme-mode"
+    clear_path "$HOME/.config/theme-mode"
+    run write_theme_mode
     if is_wsl; then
         note "copy alacritty/solarized-$THEME.toml to %USERPROFILE%\\.config\\alacritty\\theme.toml on Windows"
     fi
@@ -329,10 +433,10 @@ install_work() {
     step "Work tools: moon, AWS CLI, Granted"
     if is_macos; then
         require_brew
-        brew install moon awscli
-        if ! brew list --formula granted >/dev/null 2>&1; then brew install granted; fi
+        run brew install moon awscli
+        if ! brew list --formula granted >/dev/null 2>&1; then run brew install granted; fi
     else
-        curl -fsSL https://moonrepo.dev/install/moon.sh | MOON_CLI_NO_MODIFY_PATH=1 bash
+        run install_moon_linux
         note "add ~/.moon/bin to PATH in your shell rc"
         note "install the AWS CLI and Granted yourself"
     fi
@@ -340,8 +444,10 @@ install_work() {
 }
 
 main() {
-    local selected="" mode=ask component
+    local selected="" mode=ask component restore=0
     THEME=""
+    DRY_RUN=0
+    ASSUME_YES=0
     while (($#)); do
         case "$1" in
             --all)
@@ -360,6 +466,9 @@ main() {
                 THEME="$2"
                 shift
                 ;;
+            --restore) restore=1 ;;
+            --yes) ASSUME_YES=1 ;;
+            --dry-run) DRY_RUN=1 ;;
             -h | --help)
                 usage
                 return 0
@@ -368,6 +477,9 @@ main() {
         esac
         shift
     done
+    if ((restore)) && [[ "$mode" == given || -n "$THEME" ]]; then
+        die "--restore only combines with --yes and --dry-run"
+    fi
 
     for component in $selected; do
         [[ " $COMPONENTS " == *" $component "* ]] || die "unknown component '$component'; see --help"
@@ -378,6 +490,12 @@ main() {
     [[ "$script_dir" -ef "$DOTFILES" ]] ||
         die "clone this repo to $DOTFILES; alacritty.toml imports its palette from there"
     is_macos || has apt || die "supports macOS (Homebrew) and Debian-based Linux (apt) only"
+
+    if ((restore)); then
+        restore_backups
+        if ((DRY_RUN)); then step "Dry run done; nothing changed"; else step "Done"; fi
+        return 0
+    fi
 
     if [[ "$mode" == ask ]]; then
         { : </dev/tty; } 2>/dev/null || die "no terminal to prompt on; use --all or --only"
@@ -399,7 +517,7 @@ main() {
     for component in $COMPONENTS; do
         if [[ " $selected " == *" $component "* ]]; then "install_$component"; fi
     done
-    step "Done"
+    if ((DRY_RUN)); then step "Dry run done; nothing changed"; else step "Done"; fi
 }
 
 main "$@"

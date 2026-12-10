@@ -106,9 +106,9 @@ export CUDA_HOME=/usr/local/cuda
 
 # PATH (typeset -U above keeps these unique)
 path=(
+    "$HOME/dev/nvim/nvim/bin"
     /opt/homebrew/bin
     "$HOME/.npm-global/bin"
-    "$HOME/dev/nvim/nvim/bin"
     "$HOME/dev/nvim/lua-language-server/bin"
     "$HOME/dev/nvim/marksman"
     "$CUDA_HOME/bin"
