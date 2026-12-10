@@ -5,6 +5,7 @@ readonly DOTFILES="$HOME/dev/dotfiles"
 readonly COMPONENTS="prereqs terminal deps links nvim theme work"
 readonly NVIM_VERSION="v0.13.0"
 readonly NVIM_DIR="$HOME/dev/nvim/nvim"
+readonly ALACRITTY_VERSION="v0.17.0"
 
 export NPM_CONFIG_PREFIX="$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
@@ -302,6 +303,21 @@ repair_nvim_dirs() {
     done
 }
 
+install_alacritty_app() {
+    local tmp
+    tmp="$(mktemp -d)"
+    curl -fsSL -o "$tmp/Alacritty.dmg" \
+        "https://github.com/alacritty/alacritty/releases/download/$ALACRITTY_VERSION/Alacritty-$ALACRITTY_VERSION.dmg"
+    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/mnt" "$tmp/Alacritty.dmg"
+    cp -R "$tmp/mnt/Alacritty.app" /Applications/ || {
+        rm -rf /Applications/Alacritty.app
+        hdiutil detach -quiet "$tmp/mnt"
+        return 1
+    }
+    hdiutil detach -quiet "$tmp/mnt"
+    rm -rf "$tmp"
+}
+
 install_homebrew() { /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; }
 
 install_moon_linux() { curl -fsSL https://moonrepo.dev/install/moon.sh | MOON_CLI_NO_MODIFY_PATH=1 bash; }
@@ -335,7 +351,7 @@ install_terminal() {
         if [[ -d /Applications/Alacritty.app ]]; then
             note "keeping existing /Applications/Alacritty.app"
         else
-            run brew install --cask alacritty
+            run install_alacritty_app
         fi
         run brew install --cask font-fira-code-nerd-font
         run brew install tmux

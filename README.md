@@ -33,7 +33,7 @@ without a terminal.
 | Component  | What it does                                                    | Manual steps           |
 | ---------- | --------------------------------------------------------------- | ---------------------- |
 | `prereqs`  | Command Line Tools check, Homebrew, `~/.ssh/id` key             | Quick Setup 0, 1       |
-| `terminal` | Alacritty, FiraCode Nerd Font, tmux, TPM plugins                | Quick Setup 2, 4 (TPM) |
+| `terminal` | Alacritty v0.17.0, FiraCode Nerd Font, tmux, TPM plugins        | Quick Setup 2, 4 (TPM) |
 | `deps`     | General packages, fzf, global npm packages                      | Quick Setup 3          |
 | `links`    | Every symlink                                                   | Quick Setup 4          |
 | `nvim`     | Neovim v0.13.0, its dependencies, plugins, LSP servers, parsers | Neovim setup 1-4       |
@@ -85,8 +85,17 @@ The steps below are what the script does, for reference or a manual install.
   without tmux every new window closes immediately. The palette is Solarized light by default; for dark, see
   [Theme](#theme-light-or-dark).
 
+  Homebrew disabled the `alacritty` cask on 2026-09-01 (the app is ad-hoc signed, not notarised, so it fails the
+  Gatekeeper check). Install the pinned release DMG instead; `curl` does not mark the app as quarantined, so it opens.
+
   ```bash
-  brew install --cask alacritty font-fira-code-nerd-font
+  curl -fsSLo /tmp/Alacritty.dmg \
+    https://github.com/alacritty/alacritty/releases/download/v0.17.0/Alacritty-v0.17.0.dmg
+  hdiutil attach -nobrowse -readonly -mountpoint /tmp/alacritty-dmg /tmp/Alacritty.dmg
+  cp -R /tmp/alacritty-dmg/Alacritty.app /Applications/
+  hdiutil detach /tmp/alacritty-dmg
+
+  brew install --cask font-fira-code-nerd-font
   brew install tmux
 
   mkdir -p $HOME/.config/alacritty
