@@ -24,8 +24,8 @@ git clone https://github.com/qozymandias/dotfiles.git ~/dev/dotfiles
 ~/dev/dotfiles/install.sh --all                            # every component, light theme
 ```
 
-The flags only skip the component questions; `sudo`, Homebrew's installer and `ssh-keygen` (passphrase) still
-prompt.
+The flags only skip the component questions; the replace confirmation below, `sudo`, Homebrew's installer and
+`ssh-keygen` (passphrase) still prompt.
 
 | Component  | What it does                                                    | Manual steps           |
 | ---------- | --------------------------------------------------------------- | ---------------------- |
@@ -37,9 +37,12 @@ prompt.
 | `theme`    | Light (default) or dark                                         | Theme                  |
 | `work`     | moon, AWS CLI, Granted (asked with default no)                  | Work-related           |
 
-Safe to rerun: existing symlinks are replaced, real files at a target are moved to `<name>.bak.<timestamp>`, and
-`brew install` upgrades anything outdated (`deps` also runs `brew upgrade`). On Linux it uses `apt` and the nvim
-release tarball, and leaves Alacritty, the font, lazygit, the AWS CLI and Granted to you. Still manual everywhere:
+Safe to rerun. Before installing anything it lists every existing path the chosen components will replace and asks
+to continue (default no). Each listed path, file or symlink, is moved to `<name>.bak.<timestamp>` first; symlinks
+already pointing into the repo and a `~/.config/theme-mode` holding `light` or `dark` are replaced without a
+backup. `brew install` upgrades anything outdated (`deps` also runs `brew upgrade`).
+On Linux it uses `apt` and the nvim release tarball, and leaves Alacritty, the font, lazygit, the AWS CLI and
+Granted to you. Still manual everywhere:
 the first `nvim` launch (Neovim setup step 4), Quick Setup step 6, the Windows side of WSL, and the work repos,
 registry and ClickHouse.
 
@@ -412,9 +415,11 @@ fi
 
 ```bash
 brew install awscli
-brew tap common-fate/granted
-brew install common-fate/granted/granted
+brew list --formula granted >/dev/null 2>&1 || brew install granted
 ```
+
+`granted` is in homebrew/core. A copy already installed from the old `common-fate/granted` tap conflicts with it (in
+either direction), so keep whichever is installed.
 
 Run `assume` once and accept the shell alias it offers (`alias assume=". assume"`), then `exec zsh`. Set up
 profiles with `aws configure sso` (Granted reads `~/.aws/config`), then `assume <profile>` and check with
