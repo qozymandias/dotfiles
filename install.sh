@@ -78,16 +78,99 @@ ask_theme() {
 move_aside() {
     local backup
     backup="$1.bak.$(date +%s)"
+    [[ ! -e "$backup" && ! -L "$backup" ]] || die "$backup already exists; rerun in a second"
     mv "$1" "$backup"
     note "moved existing $1 to $backup"
+}
+
+is_repo_link() { [[ -L "$1" && "$(readlink "$1")" == "$DOTFILES"/* ]]; }
+
+is_mode_file() { [[ ! -L "$1" && -f "$1" && "$(cat "$1")" =~ ^(light|dark)$ ]]; }
+
+clear_path() {
+    if is_repo_link "$1"; then
+        rm "$1"
+    elif [[ -e "$1" || -L "$1" ]]; then
+        move_aside "$1"
+    fi
 }
 
 link() {
     local src="$DOTFILES/$1" dst="$2"
     if [[ "$dst" -ef "$src" ]]; then return 0; fi
     mkdir -p "$(dirname "$dst")"
-    if [[ -e "$dst" && ! -L "$dst" ]]; then move_aside "$dst"; fi
-    ln -sfn "$src" "$dst"
+    clear_path "$dst"
+    ln -s "$src" "$dst"
+}
+
+links_for() {
+    local f
+    case "$1" in
+        terminal)
+            echo "alacritty.toml .config/alacritty/alacritty.toml"
+            echo ".tmux.conf .tmux.conf"
+            ;;
+        links)
+            for f in .bashrc .bash_profile .bash_aliases .bash_functions \
+                .zshrc .zprofile .zsh_aliases .zsh_functions \
+                .tmux.conf .gitconfig .gitconfig-cargo; do
+                echo "$f $f"
+            done
+            echo ".config/nvim .config/nvim"
+            echo ".config/starship.toml .config/starship.toml"
+            echo "alacritty.toml .config/alacritty/alacritty.toml"
+            echo ".ssh/config .ssh/config"
+            echo ".claude/settings.json .claude/settings.json"
+            echo ".codex/config.toml .codex/config.toml"
+            echo ".copilot/copilot-instructions.md .copilot/copilot-instructions.md"
+            ;;
+        nvim) echo ".config/nvim .config/nvim" ;;
+        theme)
+            if [[ "$THEME" == dark ]]; then
+                echo "alacritty/solarized-dark.toml .config/alacritty/theme.toml"
+            fi
+            ;;
+    esac
+}
+
+link_component() {
+    local src dst
+    while read -r src dst; do
+        link "$src" "$HOME/$dst"
+    done < <(links_for "$1")
+}
+
+describe_replacement() {
+    local dst="$1" src="${2:-}"
+    if [[ -n "$src" && "$dst" -ef "$src" ]] || is_repo_link "$dst"; then return 0; fi
+    if [[ -L "$dst" ]]; then
+        echo "  $dst (symlink to $(readlink "$dst"))"
+    elif [[ -e "$dst" ]]; then
+        echo "  $dst"
+    fi
+}
+
+replacements_for() {
+    local component src dst
+    for component in $1; do
+        while read -r src dst; do
+            describe_replacement "$HOME/$dst" "$DOTFILES/$src"
+        done < <(links_for "$component")
+    done
+    if [[ " $1 " == *" prereqs "* && ! -f "$HOME/.ssh/id" ]]; then describe_replacement "$HOME/.ssh/id.pub"; fi
+    if [[ " $1 " == *" theme "* ]]; then
+        if [[ "$THEME" == light ]]; then describe_replacement "$HOME/.config/alacritty/theme.toml"; fi
+        if ! is_mode_file "$HOME/.config/theme-mode"; then describe_replacement "$HOME/.config/theme-mode"; fi
+    fi
+}
+
+confirm_replacements() {
+    local replacements
+    replacements="$(replacements_for "$1" | sort -u)"
+    if [[ -z "$replacements" ]]; then return 0; fi
+    printf '\nThese existing paths will be moved to <path>.bak.<timestamp> and replaced:\n%s\n\n' "$replacements"
+    { : </dev/tty; } 2>/dev/null || die "no terminal to confirm on; rerun from a terminal"
+    ask_yes_no "Continue?" n || die "aborted; nothing changed"
 }
 
 install_node_linux() {
@@ -131,6 +214,7 @@ install_prereqs() {
     fi
     if [[ ! -f "$HOME/.ssh/id" ]]; then
         mkdir -p "$HOME/.ssh"
+        clear_path "$HOME/.ssh/id.pub"
         ssh-keygen -t ed25519 -f "$HOME/.ssh/id"
         note "add ~/.ssh/id.pub to GitHub (and Shipyard for work)"
     fi
@@ -152,8 +236,7 @@ install_terminal() {
         sudo apt install -y tmux zsh git
         note "install Alacritty and FiraCode Nerd Font yourself (on WSL, on Windows); see README step 2"
     fi
-    link alacritty.toml "$HOME/.config/alacritty/alacritty.toml"
-    link .tmux.conf "$HOME/.tmux.conf"
+    link_component terminal
     if [[ ! -d "$HOME/.tmux/plugins/tpm" ]]; then
         git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
     fi
@@ -183,25 +266,16 @@ install_deps() {
     if [[ ! -d "$HOME/.fzf" ]]; then
         git clone --depth 1 https://github.com/junegunn/fzf.git "$HOME/.fzf"
     fi
-    "$HOME/.fzf/install" --key-bindings --completion --no-update-rc
+    local fzf_args=(--key-bindings --completion --no-update-rc --no-fish --no-nushell)
+    if [[ -e "$HOME/.fzf.bash" || -L "$HOME/.fzf.bash" ]]; then fzf_args+=(--no-bash); fi
+    if [[ -e "$HOME/.fzf.zsh" || -L "$HOME/.fzf.zsh" ]]; then fzf_args+=(--no-zsh); fi
+    "$HOME/.fzf/install" "${fzf_args[@]}"
     npm install -g typescript prettier doctoc
 }
 
 install_links() {
     step "Symlinking dotfiles"
-    local f
-    for f in .bashrc .bash_profile .bash_aliases .bash_functions \
-        .zshrc .zprofile .zsh_aliases .zsh_functions \
-        .tmux.conf .gitconfig .gitconfig-cargo; do
-        link "$f" "$HOME/$f"
-    done
-    link .config/nvim "$HOME/.config/nvim"
-    link .config/starship.toml "$HOME/.config/starship.toml"
-    link alacritty.toml "$HOME/.config/alacritty/alacritty.toml"
-    link .ssh/config "$HOME/.ssh/config"
-    link .claude/settings.json "$HOME/.claude/settings.json"
-    link .codex/config.toml "$HOME/.codex/config.toml"
-    link .copilot/copilot-instructions.md "$HOME/.copilot/copilot-instructions.md"
+    link_component links
 }
 
 install_nvim() {
@@ -222,7 +296,7 @@ install_nvim() {
         note "install lazygit yourself for <leader>gg: https://github.com/jesseduffield/lazygit"
     fi
     npm install -g neovim prettier
-    link .config/nvim "$HOME/.config/nvim"
+    link_component nvim
     if [[ ! -d "$HOME/.venvs/pynvim" ]]; then python3 -m venv "$HOME/.venvs/pynvim"; fi
     "$HOME/.venvs/pynvim/bin/pip" install --quiet pynvim
     if [[ ! "$HOME/.zshrc" -ef "$DOTFILES/.zshrc" ]]; then
@@ -239,13 +313,11 @@ install_theme() {
     local alacritty_theme="$HOME/.config/alacritty/theme.toml"
     mkdir -p "$HOME/.config/alacritty"
     if [[ "$THEME" == dark ]]; then
-        link alacritty/solarized-dark.toml "$alacritty_theme"
-    elif [[ -L "$alacritty_theme" ]]; then
-        rm "$alacritty_theme"
-    elif [[ -e "$alacritty_theme" ]]; then
-        move_aside "$alacritty_theme"
+        link_component theme
+    else
+        clear_path "$alacritty_theme"
     fi
-    if [[ -L "$HOME/.config/theme-mode" ]]; then rm "$HOME/.config/theme-mode"; fi
+    if ! is_mode_file "$HOME/.config/theme-mode"; then clear_path "$HOME/.config/theme-mode"; fi
     echo "$THEME" >"$HOME/.config/theme-mode"
     if is_wsl; then
         note "copy alacritty/solarized-$THEME.toml to %USERPROFILE%\\.config\\alacritty\\theme.toml on Windows"
@@ -258,10 +330,10 @@ install_work() {
     if is_macos; then
         require_brew
         brew install moon awscli
-        brew tap common-fate/granted
-        brew install common-fate/granted/granted
+        if ! brew list --formula granted >/dev/null 2>&1; then brew install granted; fi
     else
-        curl -fsSL https://moonrepo.dev/install/moon.sh | bash
+        curl -fsSL https://moonrepo.dev/install/moon.sh | MOON_CLI_NO_MODIFY_PATH=1 bash
+        note "add ~/.moon/bin to PATH in your shell rc"
         note "install the AWS CLI and Granted yourself"
     fi
     note "repos, the Shipyard registry and ClickHouse stay manual; see README Work-related"
@@ -322,6 +394,7 @@ main() {
     fi
     THEME="${THEME:-light}"
 
+    confirm_replacements "$selected"
     load_brew
     for component in $COMPONENTS; do
         if [[ " $selected " == *" $component "* ]]; then "install_$component"; fi
