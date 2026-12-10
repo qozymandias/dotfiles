@@ -11,6 +11,40 @@
 
 # Dev env setup
 
+## Install script
+
+[`install.sh`](./install.sh) runs the setup below, asking which components to install. On macOS it needs the
+Command Line Tools for `git` (`xcode-select --install`). The repo must live at `~/dev/dotfiles`; `alacritty.toml`
+imports its palette from there.
+
+```bash
+git clone https://github.com/qozymandias/dotfiles.git ~/dev/dotfiles
+~/dev/dotfiles/install.sh                                  # asks about each component
+~/dev/dotfiles/install.sh --only nvim,theme --theme dark   # no component questions
+~/dev/dotfiles/install.sh --all                            # every component, light theme
+```
+
+The flags only skip the component questions; `sudo`, Homebrew's installer and `ssh-keygen` (passphrase) still
+prompt.
+
+| Component  | What it does                                                    | Manual steps           |
+| ---------- | --------------------------------------------------------------- | ---------------------- |
+| `prereqs`  | Command Line Tools check, Homebrew, `~/.ssh/id` key             | Quick Setup 0, 1       |
+| `terminal` | Alacritty, FiraCode Nerd Font, tmux, TPM plugins                | Quick Setup 2, 4 (TPM) |
+| `deps`     | General packages, fzf, global npm packages                      | Quick Setup 3          |
+| `links`    | Every symlink                                                   | Quick Setup 4          |
+| `nvim`     | Neovim, its dependencies, config link, pynvim venv              | Neovim setup 1-3       |
+| `theme`    | Light (default) or dark                                         | Theme                  |
+| `work`     | moon, AWS CLI, Granted (asked with default no)                  | Work-related           |
+
+Safe to rerun: existing symlinks are replaced, real files at a target are moved to `<name>.bak.<timestamp>`, and
+`brew install` upgrades anything outdated (`deps` also runs `brew upgrade`). On Linux it uses `apt` and the nvim
+release tarball, and leaves Alacritty, the font, lazygit, the AWS CLI and Granted to you. Still manual everywhere:
+the first `nvim` launch (Neovim setup step 4), Quick Setup step 6, the Windows side of WSL, and the work repos,
+registry and ClickHouse.
+
+The steps below are what the script does, for reference or a manual install.
+
 ## Quick Setup
 
 - **0.** Command Line Tools (git, clang, SDK) and an SSH key for GitHub (and Shipyard, see Work-related):
@@ -83,7 +117,7 @@
   else
     sudo apt update && sudo apt upgrade -y
     sudo apt install python3 python3-pip python3-venv nodejs npm ripgrep pkg-config libssl-dev cmake \
-        libclang-dev ninja-build shellcheck jq shfmt git-lfs bash-completion@2 htop -y
+        libclang-dev ninja-build shellcheck jq shfmt git-lfs bash-completion htop -y
   fi
 
   git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf
