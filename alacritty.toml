@@ -1,5 +1,9 @@
 # Alacritty Configuration
 
+[general]
+# Light by default; linking alacritty/solarized-dark.toml as ~/.config/alacritty/theme.toml overrides it.
+import = ["~/dev/dotfiles/alacritty/solarized-light.toml", "~/.config/alacritty/theme.toml"]
+
 [window]
 dimensions = { columns = 150, lines = 45 }
 padding = { x = 10, y = 10 }
@@ -25,32 +29,6 @@ program = "/bin/zsh"
 #     on the next launch.
 # new-session -A -s dev: attach to "dev" if it exists, otherwise create it.
 args = ["-l", "-i", "-c", "exec tmux new-session -A -s dev"]
-
-[colors.primary]
-background = "#fdf6e3"
-foreground = "#657b83"
-
-[colors.normal]
-black = "#073642"
-red = "#dc322f"
-green = "#859900"
-yellow = "#b58900"
-blue = "#268bd2"
-magenta = "#d33682"
-cyan = "#2aa198"
-# Note: Solarized's white (#eee8d5) is near-invisible on the light background; tools assuming a dark terminal
-# print "white" text (e.g. granted's [i] lines), so use base01 instead.
-white = "#586e75"
-
-[colors.bright]
-black = "#002b36"
-red = "#cb4b16"
-green = "#586e75"
-yellow = "#657b83"
-blue = "#839496"
-magenta = "#6c71c4"
-cyan = "#93a1a1"
-white = "#fdf6e3"
 
 [cursor]
 unfocused_hollow = true

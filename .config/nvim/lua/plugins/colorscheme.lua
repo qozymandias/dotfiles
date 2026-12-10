@@ -5,7 +5,7 @@ return {
         priority = 1000,
         config = function()
             require("NeoSolarized").setup({
-                style = "light",
+                style = vim.o.background,
                 transparent = false,
                 terminal_colors = true,
                 enable_italics = true,
@@ -19,7 +19,6 @@ return {
                     undercurl = true,
                 },
             })
-            vim.o.background = "light"
             vim.cmd.colorscheme("NeoSolarized")
         end,
     },

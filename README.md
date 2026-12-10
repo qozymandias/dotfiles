@@ -37,7 +37,8 @@
 
 - **2.** Install [Alacritty](https://alacritty.org/) with the font and multiplexer its config depends on.
   [`alacritty.toml`](./alacritty.toml) uses `FiraCode Nerd Font` and launches `exec tmux new-session -A -s dev`, so
-  without tmux every new window closes immediately.
+  without tmux every new window closes immediately. The palette is Solarized light by default; for dark, see
+  [Theme](#theme-light-or-dark).
 
   ```bash
   brew install --cask alacritty font-fira-code-nerd-font
@@ -62,6 +63,10 @@
   ```
 
   Then `sudo apt install tmux` inside WSL.
+
+  The palette import points at `~/dev/dotfiles`, which Windows Alacritty cannot see, so it falls back to Alacritty's
+  own colours. Copy `alacritty/solarized-light.toml` (or `solarized-dark.toml`) from the repo to
+  `%USERPROFILE%\.config\alacritty\theme.toml` on Windows.
 
 - **3.** Install deps:
 
@@ -123,6 +128,8 @@
 
   Check the result with `ls -la ~ ~/.config | grep -- '->'`. Drop any line for a tool you do not use.
 
+  Light mode needs nothing further. For dark mode, run the [Theme](#theme-light-or-dark) commands now.
+
   > Note: zsh is the main shell; Alacritty and tmux both start `/bin/zsh`. The bash files are still linked as
   > a fallback. The prompt is [Starship](https://starship.rs) (`starship.toml`, installed in step 3); without it
   > `.zshrc` falls back to a plain zsh prompt. Starship colours are `purple`, not `magenta`: an unknown colour name
@@ -156,6 +163,38 @@
   /theme default
   ```
 
+## Theme (light or dark)
+
+Everything is Solarized light by default, with nothing to set up. Dark mode is opt-in per machine, through two
+files outside the repo:
+
+- `~/.config/alacritty/theme.toml`: imported after the light palette in `alacritty.toml`, so linking the dark
+  palette here overrides it.
+- `~/.config/theme-mode`: holds `light` or `dark`; nvim reads it at startup (`lua/config/options.lua`). Missing
+  means light; any other content shows an error and falls back to light.
+
+Switch to dark:
+
+```bash
+mkdir -p ~/.config/alacritty
+ln -sfn ~/dev/dotfiles/alacritty/solarized-dark.toml ~/.config/alacritty/theme.toml
+echo dark > ~/.config/theme-mode
+```
+
+Back to light:
+
+```bash
+rm -f ~/.config/alacritty/theme.toml ~/.config/theme-mode
+```
+
+On WSL the Alacritty commands do not reach Windows Alacritty. Run the `theme-mode` line (or the `rm` of it) inside
+WSL, and copy `solarized-dark.toml` (or back to `solarized-light.toml`, not deleting it) over
+`%USERPROFILE%\.config\alacritty\theme.toml` on Windows.
+
+Restart Alacritty and nvim to pick up the change. What follows the mode: the Alacritty palette, the NeoSolarized
+colorscheme and lualine in nvim, and anything drawn with the terminal's ANSI colours (the Starship prompt, the
+Copilot CLI `default` theme). The tmux status bar (catppuccin `mocha`, transparent background) is the same in both.
+
 ## Neovim setup
 
 The nvim config uses [lazy.nvim](https://github.com/folke/lazy.nvim) and targets Neovim **0.12+**.
@@ -174,7 +213,7 @@ The previous `~/.vimrc` and `init.vim` remain in `legacy/` and at the repo root 
 
 ### Plugin highlights
 
-- **Colorscheme:** [qozymandias/NeoSolarized.nvim](https://github.com/qozymandias/NeoSolarized.nvim) (personal fork with custom palette)
+- **Colorscheme:** [qozymandias/NeoSolarized.nvim](https://github.com/qozymandias/NeoSolarized.nvim) (personal fork with custom palette; light or dark, see [Theme](#theme-light-or-dark))
 - **Completion:** `saghen/blink.cmp` (cmdline auto-show enabled)
 - **LSP:** `nvim-lspconfig` + `mason.nvim` + `mason-lspconfig.nvim` (Rust handled exclusively by `mrcjkb/rustaceanvim`)
 - **Treesitter:** `nvim-treesitter` `main` branch (required for nvim 0.12) - parsers compiled via `tree-sitter` CLI
@@ -286,6 +325,8 @@ These steps stand alone; nothing from Quick Setup is needed. Packages Quick Setu
   fi
   ln -sfn ~/dev/dotfiles/.config/nvim $HOME/.config/nvim
   ```
+
+  nvim is light by default. For dark, write `dark` to `~/.config/theme-mode` (see [Theme](#theme-light-or-dark)).
 
 - **4.** Start `nvim`. lazy.nvim bootstraps and installs all plugins on first launch. Mason auto-installs the LSP
   servers listed in `lua/plugins/lsp.lua`. Treesitter parsers compile on first use.
