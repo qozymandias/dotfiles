@@ -23,11 +23,12 @@ git clone https://github.com/qozymandias/dotfiles.git ~/dev/dotfiles
 ~/dev/dotfiles/install.sh --only nvim,theme --theme dark   # no component questions
 ~/dev/dotfiles/install.sh --all                            # every component, light theme
 ~/dev/dotfiles/install.sh --all --dry-run                  # print what it would replace and run, change nothing
+~/dev/dotfiles/install.sh --all --upgrade                  # also upgrade every installed brew (or apt) package
 ~/dev/dotfiles/install.sh --restore                        # move the newest backups back
 ```
 
-The flags only skip the component questions; the replace confirmation below, `sudo`, Homebrew's installer and
-`ssh-keygen` (passphrase) still prompt. `--yes` answers the replace (or restore) confirmation, which is required
+The flags only skip the component and upgrade questions; the replace confirmation below, `sudo`, Homebrew's installer
+and `ssh-keygen` (passphrase) still prompt. `--yes` answers the replace (or restore) confirmation, which is required
 without a terminal.
 
 | Component  | What it does                                                    | Manual steps           |
@@ -44,8 +45,11 @@ Safe to rerun. Before installing anything it lists every existing path the chose
 to continue (default no). Each listed path, file or symlink, is moved to `<name>.bak.<timestamp>` first; symlinks
 already pointing into the repo and a `~/.config/theme-mode` holding `light` or `dark` are replaced without a
 backup. `--restore` lists the newest backup of each managed path, then moves it back (the `~/.ssh/id.pub` backup
-stays manual). Nothing runs `brew upgrade` or `apt upgrade`, and Homebrew runs with `HOMEBREW_NO_INSTALL_UPGRADE`
-so listed packages already installed keep their version; installing a missing one can still upgrade its outdated
+stays manual). Alacritty (macOS) and nvim are pinned: an installed version that differs is listed and moved aside
+like any other path, then the pinned one is installed. Upgrading packages is opt-in: `--upgrade` (or answering yes
+to the upgrade question) runs `brew update` and `brew upgrade` (or `apt update` and `apt upgrade`) before the
+components, and leaves the pins alone. Without it, Homebrew runs with `HOMEBREW_NO_INSTALL_UPGRADE` so listed
+packages already installed keep their version; installing a missing one can still upgrade its outdated
 dependents. The `nvim` component also makes the nvim data, state and cache
 folders writable, failing with the `chown` to run when root owns them.
 On Linux it uses `apt`, and leaves Alacritty, the font, lazygit, the AWS CLI and Granted to you. Still manual
