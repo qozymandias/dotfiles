@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: mkdir -p ~/dev && ln -s "$GITHUB_WORKSPACE" ~/dev/dotfiles
       - name: dry run
-        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --dry-run
+        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --upgrade --dry-run
       - name: install
         run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --yes
       - name: rerun replaces nothing

@@ -6,6 +6,7 @@ readonly COMPONENTS="prereqs terminal deps links nvim theme work"
 readonly NVIM_VERSION="v0.13.0"
 readonly NVIM_DIR="$HOME/dev/nvim/nvim"
 readonly ALACRITTY_VERSION="v0.17.0"
+readonly ALACRITTY_APP="/Applications/Alacritty.app"
 
 export NPM_CONFIG_PREFIX="$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
@@ -13,16 +14,17 @@ export HOMEBREW_NO_INSTALL_UPGRADE=1
 
 usage() {
     cat <<EOF
-Usage: ./install.sh [--all | --only <list>] [--theme light|dark] [--yes] [--dry-run]
+Usage: ./install.sh [--all | --only <list>] [--theme light|dark] [--upgrade] [--yes] [--dry-run]
        ./install.sh --restore [--yes] [--dry-run]
 
-Without --all or --only, asks about each component in turn.
+Without --all or --only, asks about each component in turn, and whether to upgrade.
 
 Components: ${COMPONENTS// /, }
 
   --all            install every component
   --only <list>    comma-separated components to install, skipping the rest
   --theme <mode>   light (default) or dark; selects the theme component
+  --upgrade        upgrade every installed Homebrew (or apt) package before installing
   --restore        move the newest <path>.bak.<timestamp> of each managed path back
   --yes            replace or restore the listed paths without asking
   --dry-run        print the paths it would replace and the commands it would run, change nothing
@@ -108,12 +110,19 @@ is_installer_owned() {
     is_repo_link "$1" || { [[ "$1" == "$HOME/.config/theme-mode" ]] && is_mode_file "$1"; }
 }
 
+is_non_dir() { [[ (-e "$1" || -L "$1") && ! -d "$1" ]]; }
+
 clear_path() {
     if is_installer_owned "$1"; then
         run rm "$1"
     elif [[ -e "$1" || -L "$1" ]]; then
         move_aside "$1"
     fi
+}
+
+make_dir() {
+    if is_non_dir "$1"; then move_aside "$1"; fi
+    run mkdir -p "$1"
 }
 
 link() {
@@ -182,6 +191,20 @@ describe_nvim_replacement() {
     fi
 }
 
+installed_alacritty_version() {
+    /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$ALACRITTY_APP/Contents/Info.plist" \
+        2>/dev/null || true
+}
+
+describe_alacritty_replacement() {
+    local version
+    if [[ ! -e "$ALACRITTY_APP" && ! -L "$ALACRITTY_APP" ]]; then return 0; fi
+    version="$(installed_alacritty_version)"
+    if [[ "$version" != "${ALACRITTY_VERSION#v}" ]]; then
+        echo "  $ALACRITTY_APP (${version:-unknown version}; $ALACRITTY_VERSION is pinned)"
+    fi
+}
+
 replacements_for() {
     local component src dst
     for component in $1; do
@@ -190,7 +213,11 @@ replacements_for() {
         done < <(links_for "$component")
     done
     if [[ " $1 " == *" prereqs "* && ! -f "$HOME/.ssh/id" ]]; then describe_replacement "$HOME/.ssh/id.pub"; fi
+    if [[ " $1 " == *" terminal "* ]] && is_macos; then describe_alacritty_replacement; fi
     if [[ " $1 " == *" nvim "* ]]; then describe_nvim_replacement; fi
+    if [[ " $1 " == *" deps "* || " $1 " == *" nvim "* ]] && is_non_dir "$NPM_CONFIG_PREFIX"; then
+        echo "  $NPM_CONFIG_PREFIX (not a directory)"
+    fi
     if [[ " $1 " == *" theme "* ]]; then
         if [[ "$THEME" == light ]]; then describe_replacement "$HOME/.config/alacritty/theme.toml"; fi
         describe_replacement "$HOME/.config/theme-mode"
@@ -221,6 +248,8 @@ managed_paths() {
     echo "$HOME/.config/alacritty/theme.toml"
     echo "$HOME/.config/theme-mode"
     echo "$NVIM_DIR"
+    echo "$NPM_CONFIG_PREFIX"
+    if is_macos; then echo "$ALACRITTY_APP"; fi
 }
 
 latest_backup() {
@@ -309,8 +338,8 @@ install_alacritty_app() {
     curl -fsSL -o "$tmp/Alacritty.dmg" \
         "https://github.com/alacritty/alacritty/releases/download/$ALACRITTY_VERSION/Alacritty-$ALACRITTY_VERSION.dmg"
     hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/mnt" "$tmp/Alacritty.dmg"
-    cp -R "$tmp/mnt/Alacritty.app" /Applications/ || {
-        rm -rf /Applications/Alacritty.app
+    cp -R "$tmp/mnt/Alacritty.app" "$ALACRITTY_APP" || {
+        rm -rf "$ALACRITTY_APP"
         hdiutil detach -quiet "$tmp/mnt"
         return 1
     }
@@ -348,9 +377,10 @@ install_terminal() {
     step "Terminal: Alacritty, FiraCode Nerd Font, tmux, TPM plugins"
     if is_macos; then
         require_brew
-        if [[ -d /Applications/Alacritty.app ]]; then
-            note "keeping existing /Applications/Alacritty.app"
+        if [[ "$(installed_alacritty_version)" == "${ALACRITTY_VERSION#v}" ]]; then
+            note "keeping Alacritty $ALACRITTY_VERSION in $ALACRITTY_APP"
         else
+            clear_path "$ALACRITTY_APP"
             run install_alacritty_app
         fi
         run brew install --cask font-fira-code-nerd-font
@@ -373,7 +403,7 @@ install_terminal() {
 
 install_deps() {
     step "General dependencies"
-    run mkdir -p "$HOME/.npm-global"
+    make_dir "$NPM_CONFIG_PREFIX"
     if is_macos; then
         require_brew
         run brew install git python node npm ripgrep pkg-config openssl cmake llvm ninja shellcheck jq git-lfs \
@@ -401,7 +431,8 @@ install_links() {
 
 install_nvim() {
     step "Neovim $NVIM_VERSION"
-    run mkdir -p "$HOME/.cache/nvim" "$HOME/.npm-global"
+    run mkdir -p "$HOME/.cache/nvim"
+    make_dir "$NPM_CONFIG_PREFIX"
     if is_macos; then
         require_brew
         run brew install git node python ripgrep fd shellcheck shfmt stylua black tree-sitter tree-sitter-cli \
@@ -459,8 +490,23 @@ install_work() {
     note "repos, the Shipyard registry and ClickHouse stay manual; see README Work-related"
 }
 
+upgrade_packages() {
+    step "Upgrading installed packages"
+    if is_macos; then
+        if ! has brew; then
+            note "no Homebrew yet; nothing to upgrade"
+            return 0
+        fi
+        run brew update
+        run brew upgrade
+    else
+        run sudo apt update
+        run sudo apt upgrade -y
+    fi
+}
+
 main() {
-    local selected="" mode=ask component restore=0
+    local selected="" mode=ask component restore=0 upgrade=0
     THEME=""
     DRY_RUN=0
     ASSUME_YES=0
@@ -482,6 +528,7 @@ main() {
                 THEME="$2"
                 shift
                 ;;
+            --upgrade) upgrade=1 ;;
             --restore) restore=1 ;;
             --yes) ASSUME_YES=1 ;;
             --dry-run) DRY_RUN=1 ;;
@@ -493,7 +540,7 @@ main() {
         esac
         shift
     done
-    if ((restore)) && [[ "$mode" == given || -n "$THEME" ]]; then
+    if ((restore)) && [[ "$mode" == given || -n "$THEME" ]] || ((restore && upgrade)); then
         die "--restore only combines with --yes and --dry-run"
     fi
 
@@ -523,6 +570,9 @@ main() {
             fi
         done
         if [[ " $selected " == *" theme "* && -z "$THEME" ]]; then ask_theme; fi
+        if ((! upgrade)) && ask_yes_no "Upgrade every installed package (brew or apt upgrade)?" n; then
+            upgrade=1
+        fi
     elif [[ -n "$THEME" && " $selected " != *" theme "* ]]; then
         selected="$selected theme"
     fi
@@ -530,6 +580,7 @@ main() {
 
     confirm_replacements "$selected"
     load_brew
+    if ((upgrade)); then upgrade_packages; fi
     for component in $COMPONENTS; do
         if [[ " $selected " == *" $component "* ]]; then "install_$component"; fi
     done
