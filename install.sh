@@ -5,6 +5,7 @@ readonly DOTFILES="$HOME/dev/dotfiles"
 readonly COMPONENTS="prereqs terminal deps links nvim identity theme work"
 readonly GIT_LOCAL="$HOME/.gitconfig.local"
 readonly SHELL_LOCAL="$HOME/.config/dotfiles.local.sh"
+readonly COPILOT_IDENTITY="$HOME/.copilot/instructions/dotfiles-identity.instructions.md"
 readonly NVIM_VERSION="v0.13.0"
 readonly NVIM_DIR="$HOME/dev/nvim/nvim"
 readonly ALACRITTY_VERSION="v0.17.0"
@@ -28,7 +29,8 @@ Components: ${COMPONENTS// /, }
   --only <list>    comma-separated components to install, skipping the rest
   --theme <mode>   light (default) or dark; selects the theme component
   --git-name <name>, --git-email <email>
-                   git user.name and user.email, written to ~/.gitconfig.local; select the identity component
+                   git user.name and user.email, written to ~/.gitconfig.local; the name also signs Copilot PR
+                   comments (~/.copilot/instructions/dotfiles-identity.instructions.md); select the identity component
   --aws-profile <profile>
                    default profile for aws_login, written to ~/.config/dotfiles.local.sh; selects identity
   --upgrade        upgrade every installed Homebrew (or apt) package before installing
@@ -373,6 +375,12 @@ install_moon_linux() { curl -fsSL https://moonrepo.dev/install/moon.sh | MOON_CL
 
 write_theme_mode() { echo "$THEME" >"$HOME/.config/theme-mode"; }
 
+write_copilot_identity() {
+    mkdir -p "$(dirname "$COPILOT_IDENTITY")"
+    printf '# Identity\n\nMy name, for attribution in comments posted on my behalf: %s\n' "$GIT_NAME" \
+        >"$COPILOT_IDENTITY"
+}
+
 write_local_var() {
     local tmp
     mkdir -p "$(dirname "$SHELL_LOCAL")"
@@ -496,6 +504,7 @@ install_identity() {
     run git config --file "$GIT_LOCAL" user.email "$GIT_EMAIL"
     if [[ -n "$LOGIN_PROFILE" ]]; then run write_local_var AWS_LOGIN_PROFILE "$LOGIN_PROFILE"; fi
     if [[ -f "$SHELL_LOCAL" ]]; then run chmod 600 "$SHELL_LOCAL"; fi
+    run write_copilot_identity
     if [[ ! "$HOME/.gitconfig" -ef "$DOTFILES/.gitconfig" ]]; then
         note "without the links component, add to ~/.gitconfig:"
         note "  [include] path = ~/.gitconfig.local"

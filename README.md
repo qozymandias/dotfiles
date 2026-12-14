@@ -39,7 +39,7 @@ without a terminal.
 | `deps`     | General packages, fzf, global npm packages                      | Quick Setup 3          |
 | `links`    | Every symlink                                                   | Quick Setup 4          |
 | `nvim`     | Neovim v0.13.0, its dependencies, plugins, LSP servers, parsers | Neovim setup 1-4       |
-| `identity` | Git name and email, default `aws_login` profile                 | Identity               |
+| `identity` | Git name and email, Copilot PR signature, `aws_login` profile   | Identity               |
 | `theme`    | Light (default) or dark                                         | Theme                  |
 | `work`     | moon, AWS CLI, Granted (asked with default no)                  | Work-related           |
 
@@ -223,7 +223,7 @@ The steps below are what the script does, for reference or a manual install.
 
 ## Identity
 
-Nothing personal is tracked. Two files outside the repo hold it, written by the `identity` component (or by hand):
+Nothing personal is tracked. Three files outside the repo hold it, written by the `identity` component (or by hand):
 
 - `~/.gitconfig.local`: git `user.name` and `user.email`, included by `.gitconfig`. Machine-specific settings such as
   `maintenance.repo` go here too, never through `git config --global`, which writes through the symlink into the
@@ -231,6 +231,8 @@ Nothing personal is tracked. Two files outside the repo hold it, written by the 
 - `~/.config/dotfiles.local.sh`: sourced by `.zshrc` and `.bashrc`, mode 600. Holds `AWS_LOGIN_PROFILE`, the
   default profile for `aws_login`, and is the place for secrets such as `GITLAB_TOKEN`. The installer rewrites only
   its own `export AWS_LOGIN_PROFILE=` line.
+- `~/.copilot/instructions/dotfiles-identity.instructions.md`: the git name, which the Copilot instructions use to
+  sign PR comments posted on your behalf. Rewritten on every identity run.
 
 By hand:
 
@@ -240,6 +242,9 @@ git config --file ~/.gitconfig.local user.email you@example.com
 git config --file ~/.gitconfig.local --add maintenance.repo ~/dev/some-repo
 echo "export AWS_LOGIN_PROFILE='Account/Role'" >> ~/.config/dotfiles.local.sh
 chmod 600 ~/.config/dotfiles.local.sh
+mkdir -p ~/.copilot/instructions
+printf '# Identity\n\nMy name, for attribution in comments posted on my behalf: %s\n' 'Your Name' \
+    > ~/.copilot/instructions/dotfiles-identity.instructions.md
 ```
 
 The interactive install asks for each value, defaulting to what these files already hold. With `--all` or `--only`,

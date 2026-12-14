@@ -144,6 +144,11 @@ Remove comments on any function, public or private, that only restate intent
 and behaviour obvious on inspection of its name, signature and body. A why the
 code cannot carry survives, however simple the function.
 
+That survival applies only to comments already in place. Restoring a comment
+that was dropped (in a move, or flagged by a reviewer) counts as adding one:
+encode it in names, types and small functions, or let it go. "The code cannot
+carry it" is the signal to redesign, not a licence to write the comment.
+
 Delete a comment that has drifted from the code rather than leaving both. A
 doc comment on a public API survives only for what a caller needs and cannot
 get from the name and signature (errors, preconditions, units, side effects),
@@ -239,9 +244,11 @@ diff hunk first; if it does not, comment on the nearest changed line that
 causes the problem.
 
 End every comment posted on my behalf with a blank line and
-`_Found by Copilot on behalf of Oscar Downing._` - on each inline comment and
-on any review body. This is the one place AI attribution belongs; commit
-messages still get none.
+`_Found by Copilot on behalf of <name>._` - on each inline comment and on any
+review body - with `<name>` taken from the Identity instructions
+(`~/.copilot/instructions/dotfiles-identity.instructions.md`, written by
+`install.sh`). If they are not loaded, ask me for the name rather than guessing.
+This is the one place AI attribution belongs; commit messages still get none.
 
 ## Diagnosing a Reported Issue
 
@@ -430,6 +437,10 @@ someone else's branch. Save the starting point first:
   (`git -C <dir> branch --show-current`) and recent sessions in the session
   store. If one does, stop and say so; hand over a brief instead of pushing.
 - `--force-with-lease`, never a bare `--force`.
+- One commit per PR branch, including each stack layer. Fold follow-up changes into it with
+  `git commit --amend` (or squash existing extras) and push with `--force-with-lease`; never add a second
+  commit. In a stack, rebase every layer above onto the amended commit and push them too. If a layer holds
+  merge commits, where the rules above say merge instead of rebase, stop and ask rather than forcing either.
 - Do not cherry-pick a commit that was amended after it was picked elsewhere.
   Re-apply the edit on each branch.
 - A trial `git merge --no-commit --no-ff` costs nothing and shows the real
@@ -621,7 +632,7 @@ context that has to relearn the task, so it has to buy something specific:
 - **Cheapness.** Bulk mechanical work - mechanical renames across many files,
   copy edits, repetitive scaffolding - goes to `claude-sonnet-5`.
 - **Independence.** For an adversarial review of work already done, spawn a
-  different model family (`gpt-6-astra` from a Claude session, or
+  different model family (`gpt-6.2-astra` from a Claude session, or
   `claude-opus-5.5` from a GPT one). The value is the fresh context and the
   different failure modes, not raw capability. See Cross-Model Review.
 - **Parallelism.** Genuinely independent threads of work that each need their
@@ -646,7 +657,7 @@ Your own checks run first. Skip only when no file changed, when running as a
 subagent, or when I say to - and say so in one line. Never end a turn implying
 a review ran when it did not.
 
-From a Claude session the reviewer is `gpt-6-astra`, overriding the skill's
+From a Claude session the reviewer is `gpt-6.2-astra`, overriding the skill's
 table.
 
 ## Comment Tags
