@@ -2,7 +2,9 @@
 set -euo pipefail
 
 readonly DOTFILES="$HOME/dev/dotfiles"
-readonly COMPONENTS="prereqs terminal deps links nvim theme work"
+readonly COMPONENTS="prereqs terminal deps links nvim identity theme work"
+readonly GIT_LOCAL="$HOME/.gitconfig.local"
+readonly SHELL_LOCAL="$HOME/.config/dotfiles.local.sh"
 readonly NVIM_VERSION="v0.13.0"
 readonly NVIM_DIR="$HOME/dev/nvim/nvim"
 readonly ALACRITTY_VERSION="v0.17.0"
@@ -14,7 +16,8 @@ export HOMEBREW_NO_INSTALL_UPGRADE=1
 
 usage() {
     cat <<EOF
-Usage: ./install.sh [--all | --only <list>] [--theme light|dark] [--upgrade] [--yes] [--dry-run]
+Usage: ./install.sh [--all | --only <list>] [--theme light|dark] [--git-name <name>] [--git-email <email>]
+                   [--aws-profile <profile>] [--upgrade] [--yes] [--dry-run]
        ./install.sh --restore [--yes] [--dry-run]
 
 Without --all or --only, asks about each component in turn, and whether to upgrade.
@@ -24,6 +27,10 @@ Components: ${COMPONENTS// /, }
   --all            install every component
   --only <list>    comma-separated components to install, skipping the rest
   --theme <mode>   light (default) or dark; selects the theme component
+  --git-name <name>, --git-email <email>
+                   git user.name and user.email, written to ~/.gitconfig.local; select the identity component
+  --aws-profile <profile>
+                   default profile for aws_login, written to ~/.config/dotfiles.local.sh; selects identity
   --upgrade        upgrade every installed Homebrew (or apt) package before installing
   --restore        move the newest <path>.bak.<timestamp> of each managed path back
   --yes            replace or restore the listed paths without asking
@@ -94,6 +101,20 @@ ask_theme() {
     done
 }
 
+ask_value() {
+    local prompt="$1" default="$2" answer
+    read -r -p "$prompt [$default] " answer </dev/tty || die "no answer read; aborting"
+    echo "${answer:-$default}"
+}
+
+local_git_value() { git config --file "$GIT_LOCAL" --get "$1" 2>/dev/null || true; }
+
+local_aws_profile() {
+    [[ -f "$SHELL_LOCAL" ]] || return 0
+    sed -n -e "s/^export AWS_LOGIN_PROFILE='\([^']*\)'\$/\1/p" \
+        -e "s/^export AWS_LOGIN_PROFILE=\([A-Za-z0-9_./@+=:,-]*\)\$/\1/p" "$SHELL_LOCAL" | tail -n 1
+}
+
 move_aside() {
     local backup
     backup="$1.bak.$(date +%s)"
@@ -151,7 +172,6 @@ links_for() {
             echo "alacritty.toml .config/alacritty/alacritty.toml"
             echo ".ssh/config .ssh/config"
             echo ".claude/settings.json .claude/settings.json"
-            echo ".codex/config.toml .codex/config.toml"
             echo ".copilot/copilot-instructions.md .copilot/copilot-instructions.md"
             ;;
         nvim) echo ".config/nvim .config/nvim" ;;
@@ -353,6 +373,16 @@ install_moon_linux() { curl -fsSL https://moonrepo.dev/install/moon.sh | MOON_CL
 
 write_theme_mode() { echo "$THEME" >"$HOME/.config/theme-mode"; }
 
+write_local_var() {
+    local tmp
+    mkdir -p "$(dirname "$SHELL_LOCAL")"
+    tmp="$(mktemp "$SHELL_LOCAL.XXXXXX")"
+    if [[ -f "$SHELL_LOCAL" ]]; then grep -v "^export $1=" "$SHELL_LOCAL" >"$tmp" || (($? == 1)); fi
+    printf "export %s='%s'\n" "$1" "$2" >>"$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$SHELL_LOCAL"
+}
+
 install_prereqs() {
     step "Prerequisites: Command Line Tools, Homebrew, SSH key"
     if is_macos; then
@@ -460,6 +490,33 @@ install_nvim() {
     fi
 }
 
+install_identity() {
+    step "Identity: $GIT_NAME <$GIT_EMAIL>"
+    run git config --file "$GIT_LOCAL" user.name "$GIT_NAME"
+    run git config --file "$GIT_LOCAL" user.email "$GIT_EMAIL"
+    if [[ -n "$LOGIN_PROFILE" ]]; then run write_local_var AWS_LOGIN_PROFILE "$LOGIN_PROFILE"; fi
+    if [[ -f "$SHELL_LOCAL" ]]; then run chmod 600 "$SHELL_LOCAL"; fi
+    if [[ ! "$HOME/.gitconfig" -ef "$DOTFILES/.gitconfig" ]]; then
+        note "without the links component, add to ~/.gitconfig:"
+        note "  [include] path = ~/.gitconfig.local"
+    fi
+    note "put secrets such as GITLAB_TOKEN in $SHELL_LOCAL; the shell rc files source it"
+}
+
+resolve_identity() {
+    if [[ "$1" == ask ]]; then
+        if [[ -z "$GIT_NAME" ]]; then GIT_NAME="$(ask_value "git user.name" "$(local_git_value user.name)")"; fi
+        if [[ -z "$GIT_EMAIL" ]]; then GIT_EMAIL="$(ask_value "git user.email" "$(local_git_value user.email)")"; fi
+        if [[ -z "$LOGIN_PROFILE" ]]; then
+            LOGIN_PROFILE="$(ask_value "AWS profile for aws_login (blank to skip)" "$(local_aws_profile)")"
+        fi
+    fi
+    GIT_NAME="${GIT_NAME:-$(local_git_value user.name)}"
+    GIT_EMAIL="${GIT_EMAIL:-$(local_git_value user.email)}"
+    [[ -n "$GIT_NAME" && -n "$GIT_EMAIL" ]] || die "identity needs a git name and email; pass --git-name and --git-email"
+    [[ "$LOGIN_PROFILE" != *"'"* ]] || die "the AWS profile cannot contain a single quote"
+}
+
 install_theme() {
     step "Theme: $THEME"
     run mkdir -p "$HOME/.config/alacritty"
@@ -506,8 +563,11 @@ upgrade_packages() {
 }
 
 main() {
-    local selected="" mode=ask component restore=0 upgrade=0
+    local selected="" mode=ask component restore=0 upgrade=0 identity_flag=0
     THEME=""
+    GIT_NAME=""
+    GIT_EMAIL=""
+    LOGIN_PROFILE=""
     DRY_RUN=0
     ASSUME_YES=0
     while (($#)); do
@@ -528,6 +588,16 @@ main() {
                 THEME="$2"
                 shift
                 ;;
+            --git-name | --git-email | --aws-profile)
+                (($# >= 2)) && [[ -n "$2" ]] || die "$1 needs a value"
+                case "$1" in
+                    --git-name) GIT_NAME="$2" ;;
+                    --git-email) GIT_EMAIL="$2" ;;
+                    --aws-profile) LOGIN_PROFILE="$2" ;;
+                esac
+                identity_flag=1
+                shift
+                ;;
             --upgrade) upgrade=1 ;;
             --restore) restore=1 ;;
             --yes) ASSUME_YES=1 ;;
@@ -540,7 +610,7 @@ main() {
         esac
         shift
     done
-    if ((restore)) && [[ "$mode" == given || -n "$THEME" ]] || ((restore && upgrade)); then
+    if ((restore)) && [[ "$mode" == given || -n "$THEME" ]] || ((restore && (upgrade || identity_flag))); then
         die "--restore only combines with --yes and --dry-run"
     fi
 
@@ -563,20 +633,22 @@ main() {
     if [[ "$mode" == ask ]]; then
         { : </dev/tty; } 2>/dev/null || die "no terminal to prompt on; use --all or --only"
         for component in $COMPONENTS; do
-            if [[ "$component" == theme && -n "$THEME" ]]; then
-                selected="$selected theme"
+            if [[ "$component" == theme && -n "$THEME" ]] || { [[ "$component" == identity ]] && ((identity_flag)); }; then
+                selected="$selected $component"
             elif ask_yes_no "Install $component?" "$([[ "$component" == work ]] && echo n || echo y)"; then
                 selected="$selected $component"
             fi
         done
         if [[ " $selected " == *" theme "* && -z "$THEME" ]]; then ask_theme; fi
-        if ((! upgrade)) && ask_yes_no "Upgrade every installed package (brew or apt upgrade)?" n; then
+        if ((upgrade == 0)) && ask_yes_no "Upgrade every installed package (brew or apt upgrade)?" n; then
             upgrade=1
         fi
-    elif [[ -n "$THEME" && " $selected " != *" theme "* ]]; then
-        selected="$selected theme"
+    else
+        if [[ -n "$THEME" && " $selected " != *" theme "* ]]; then selected="$selected theme"; fi
+        if ((identity_flag)) && [[ " $selected " != *" identity "* ]]; then selected="$selected identity"; fi
     fi
     THEME="${THEME:-light}"
+    if [[ " $selected " == *" identity "* ]]; then resolve_identity "$mode"; fi
 
     confirm_replacements "$selected"
     load_brew

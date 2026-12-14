@@ -20,18 +20,20 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     env:
-      COMPONENTS: terminal,deps,links,nvim,theme,work
+      COMPONENTS: terminal,deps,links,nvim,identity,theme,work
+      IDENTITY: --git-name ci --git-email ci@example.com --aws-profile ci
     steps:
       - uses: actions/checkout@v7
       - run: mkdir -p ~/dev && ln -s "$GITHUB_WORKSPACE" ~/dev/dotfiles
       - name: dry run
-        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --upgrade --dry-run
+        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" $IDENTITY --theme dark --upgrade --dry-run
       - name: install
-        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --yes
+        run: ~/dev/dotfiles/install.sh --only "$COMPONENTS" $IDENTITY --theme dark --yes
       - name: rerun replaces nothing
         run: |
           out="$(~/dev/dotfiles/install.sh --only "$COMPONENTS" --theme dark --yes)"
           echo "$out"
           if grep -q 'will be moved' <<<"$out"; then exit 1; fi
+          test "$(git config --get user.email)" = ci@example.com
       - name: restore
         run: ~/dev/dotfiles/install.sh --restore --yes

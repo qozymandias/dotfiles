@@ -62,3 +62,5 @@ export RA_CACHE_DIR="$HOME/.cache/rust-analyzer"
 # export AR=$(brew --prefix)/opt/binutils/bin/gar
 
 ulimit -n 65536
+
+[ -f "$HOME/.config/dotfiles.local.sh" ] && source "$HOME/.config/dotfiles.local.sh"

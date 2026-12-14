@@ -57,7 +57,7 @@ format_md() {
 
 # Log into the AWS SSO profile and verify identity.
 aws_login() {
-    local profile="IDVerse---Play---Oscar-Downing/AdministratorAccess"
+    local profile=${1:-${AWS_LOGIN_PROFILE:?usage: aws_login [profile], or set it with install.sh --aws-profile}}
     aws sso login --profile "$profile"                  || return
     aws sts get-caller-identity --profile "$profile"    || return
     aws s3 ls --profile "$profile"

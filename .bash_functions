@@ -108,7 +108,7 @@ format_md() {
 
 # Function for logging into AWS account "PROFILE_NAME", opens pop-up for login.
 aws_login() {
-    PROFILE_NAME="IDVerse---Play---Oscar-Downing/AdministratorAccess"
+    PROFILE_NAME=${1:-${AWS_LOGIN_PROFILE:?usage: aws_login [profile], or set it with install.sh --aws-profile}}
     aws sso login --profile "$PROFILE_NAME"
     aws sts get-caller-identity --profile "$PROFILE_NAME"
     aws s3 ls --profile "$PROFILE_NAME"
@@ -116,8 +116,6 @@ aws_login() {
 
 # Function for exporting AWS credentials, should be run everytime you open a new shell for local-idv.
 aws_export_credentials() {
-    #PROFILE_NAME="IDVerse---Play---Oscar-Downing/AdministratorAccess"
-    # PROFILE_NAME="IDVerse-Platform---Dev2/Devs-IDKS"
     PROFILE_NAME=$1
     eval $(aws configure export-credentials --profile "$PROFILE_NAME" --format env)
     export AWS_DEFAULT_REGION=$(aws configure get region --profile "$PROFILE_NAME")
@@ -141,9 +139,6 @@ update_rust_version() {
 
 # TODO:
 # cargo run --release -- dependents idkit-events --github-token <token> --gitlab-token <token>
-
-# TODO: make this into function
-# alias synczkp='rsync -avz --exclude "auto_submit_workspace/" --exclude "workplace/" --exclude "server_storage/" --exclude ".git/" --exclude "target/" --exclude "node_modules/" -e "ssh -i ~/.ssh/id_ed25519" ~/dev/zkp/restservice/zkp/ oscar@138.217.142.94:~/fresh/restservice/zkp'
 
 # TODO: cargo macro expander function
 #

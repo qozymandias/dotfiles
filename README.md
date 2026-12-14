@@ -21,6 +21,7 @@ imports its palette from there.
 git clone https://github.com/qozymandias/dotfiles.git ~/dev/dotfiles
 ~/dev/dotfiles/install.sh                                  # asks about each component
 ~/dev/dotfiles/install.sh --only nvim,theme --theme dark   # no component questions
+~/dev/dotfiles/install.sh --only identity --git-name 'Your Name' --git-email you@example.com --aws-profile <profile>
 ~/dev/dotfiles/install.sh --all                            # every component, light theme
 ~/dev/dotfiles/install.sh --all --dry-run                  # print what it would replace and run, change nothing
 ~/dev/dotfiles/install.sh --all --upgrade                  # also upgrade every installed brew (or apt) package
@@ -38,6 +39,7 @@ without a terminal.
 | `deps`     | General packages, fzf, global npm packages                      | Quick Setup 3          |
 | `links`    | Every symlink                                                   | Quick Setup 4          |
 | `nvim`     | Neovim v0.13.0, its dependencies, plugins, LSP servers, parsers | Neovim setup 1-4       |
+| `identity` | Git name and email, default `aws_login` profile                 | Identity               |
 | `theme`    | Light (default) or dark                                         | Theme                  |
 | `work`     | moon, AWS CLI, Granted (asked with default no)                  | Work-related           |
 
@@ -111,13 +113,13 @@ The steps below are what the script does, for reference or a manual install.
   `alacritty -v` reports in PowerShell, e.g.:
 
   ```powershell
-  C:\Users\odown>alacritty -v
+  C:\Users\you>alacritty -v
 
-  C:\Users\odown>Created log file at "C:\Users\odown\AppData\Local\Temp\Alacritty-27204.log"
+  C:\Users\you>Created log file at "C:\Users\you\AppData\Local\Temp\Alacritty-27204.log"
   [0.000008200s] [INFO ] [alacritty] Welcome to Alacritty
   [0.000705600s] [INFO ] [alacritty] Version 0.15.1 (0c405d5)
   [0.002281900s] [INFO ] [alacritty] Configuration files loaded from:
-                                       "C:\\Users\\odown\\AppData\\Roaming\\alacritty\\alacritty.toml"
+                                       "C:\\Users\\you\\AppData\\Roaming\\alacritty\\alacritty.toml"
   ```
 
   Then `sudo apt install tmux` inside WSL.
@@ -179,7 +181,6 @@ The steps below are what the script does, for reference or a manual install.
   link alacritty.toml                     "$HOME/.config/alacritty/alacritty.toml"
   link .ssh/config                        "$HOME/.ssh/config"
   link .claude/settings.json              "$HOME/.claude/settings.json"
-  link .codex/config.toml                 "$HOME/.codex/config.toml"
   link .copilot/copilot-instructions.md   "$HOME/.copilot/copilot-instructions.md"
   ```
 
@@ -219,6 +220,30 @@ The steps below are what the script does, for reference or a manual install.
   ```
   /theme default
   ```
+
+## Identity
+
+Nothing personal is tracked. Two files outside the repo hold it, written by the `identity` component (or by hand):
+
+- `~/.gitconfig.local`: git `user.name` and `user.email`, included by `.gitconfig`. Machine-specific settings such as
+  `maintenance.repo` go here too, never through `git config --global`, which writes through the symlink into the
+  repo.
+- `~/.config/dotfiles.local.sh`: sourced by `.zshrc` and `.bashrc`, mode 600. Holds `AWS_LOGIN_PROFILE`, the
+  default profile for `aws_login`, and is the place for secrets such as `GITLAB_TOKEN`. The installer rewrites only
+  its own `export AWS_LOGIN_PROFILE=` line.
+
+By hand:
+
+```bash
+git config --file ~/.gitconfig.local user.name 'Your Name'
+git config --file ~/.gitconfig.local user.email you@example.com
+git config --file ~/.gitconfig.local --add maintenance.repo ~/dev/some-repo
+echo "export AWS_LOGIN_PROFILE='Account/Role'" >> ~/.config/dotfiles.local.sh
+chmod 600 ~/.config/dotfiles.local.sh
+```
+
+The interactive install asks for each value, defaulting to what these files already hold. With `--all` or `--only`,
+missing values are read from the files, and the run fails before installing anything if there is no name or email.
 
 ## Theme (light or dark)
 
@@ -622,7 +647,7 @@ node -v
 
 Run 
 ```
-(crontab -l 2>/dev/null; echo "0 2 * * * /Users/downingo/dev/dotfiles/.backup_bash_history.sh") | crontab -
+(crontab -l 2>/dev/null; echo "0 2 * * * $HOME/dev/dotfiles/.backup_bash_history.sh") | crontab -
 ```
 
 ### Scan bash history backups for secrets

@@ -1,6 +1,3 @@
-[user]
-	email = odowning19@gmail.com
-	name = qozymandias
 [core]
 	editor = vim
 	fsmonitor = true
@@ -18,14 +15,14 @@
 	threads = 0
 [protocol]
 	version = 2
-[maintenance]
-	repo = /Users/downingo/dev/idp/platform
 [credential "https://github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
+[include]
+	path = ~/.gitconfig.local
 # Cargo's registry index and git checkouts have no working tree to watch, and a wedged fsmonitor daemon there hangs
 # every cargo on the package cache lock. Kept last so it overrides core.fsmonitor above.
 [includeIf "gitdir:~/.cargo/"]
